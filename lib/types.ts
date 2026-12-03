@@ -1,0 +1,32 @@
+export type Ref = { id: string; name: string; count?: number };
+export type Item = {
+  id: string;
+  name: string;
+  aliases: string[];
+  quality: string;
+  qualityId: number;
+  category: string;
+  level: number | null;
+  description: string;
+  attributes: { label: string; value: string }[];
+  sections: {
+    type: string;
+    title: string;
+    text: string;
+    items?: Ref[];
+    products?: Ref[];
+    plans?: Ref[];
+    sourceUrl?: string;
+    note?: string;
+  }[];
+  references: Ref[];
+  sources: { name: string; url?: string; note?: string }[];
+  version: string;
+  region: string;
+  status: string;
+  checkedAt: string;
+  updatedAt: string;
+  warnings: string[];
+  revision: number;
+  manual?: boolean;
+};

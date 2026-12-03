@@ -1,0 +1,8 @@
+import Atlas from "@/app/ui";
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  return <Atlas mode="edit" id={(await params).id} />;
+}
