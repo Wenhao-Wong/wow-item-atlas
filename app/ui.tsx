@@ -1,6 +1,5 @@
 "use client";
 import { useState, useEffect, useMemo, useRef } from "react";
-import Link from "next/link";
 import {
   Search,
   BookOpen,
@@ -31,6 +30,13 @@ import {
 } from "lucide-react";
 import type { Item, Ref } from "@/lib/types";
 import { validateItem, linkKnownItems } from "@/lib/catalog.mjs";
+
+// Keep item navigation independent of client-side RSC prefetching so links
+// work consistently in the deployed Worker and with browser back/forward.
+function Link(props: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
+  return <a {...props} />;
+}
+
 const fmt = (v: string) =>
   v
     ? new Date(v).toLocaleString("zh-CN", {
