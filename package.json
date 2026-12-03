@@ -16,7 +16,7 @@
     "predev": "npm run setup:local",
     "prebuild": "npm run setup:local",
     "db:migrate:local": "node scripts/migrate-local.mjs",
-    "test": "node --test scripts/test-catalog.mjs scripts/test-local-config.mjs scripts/test-split.mjs",
+    "test": "node --test scripts/test-catalog.mjs scripts/test-local-config.mjs scripts/test-split.mjs scripts/test-gathering.mjs",
     "typecheck": "tsc --noEmit",
     "build:pages": "vite build --config frontend/vite.config.ts",
     "dev:pages": "vite --config frontend/vite.config.ts",

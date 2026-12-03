@@ -49,6 +49,8 @@ const names: Record<string, string> = {
   craft: "专业制作",
   quest: "任务奖励",
   drop: "怪物掉落",
+  gather: "采集 / 钓鱼",
+  world: "探索 / 开容器",
   unknown: "待补充",
   vendor: "商人 / 兑换",
   usage: "任务用途",
@@ -1028,7 +1030,7 @@ export default function Atlas({
                       </div>
                       {acquisitionSections.length > 0 ? <>
                         <div className="detail-tabs">
-                          {[["all", "全部"], ["craft", "制作"], ["quest", "任务"], ["drop", "掉落"], ["vendor", "购买 / 兑换"]]
+                          {[["all", "全部"], ["gather", "采集 / 钓鱼"], ["craft", "制作"], ["quest", "任务"], ["drop", "掉落"], ["world", "探索 / 开容器"], ["vendor", "购买 / 兑换"]]
                             .filter(([value]) => value === "all" || acquisitionSections.some((section) => section.type === value))
                             .map(([value, label]) => <button key={value} onClick={() => setTab(value)} className={tab === value ? "selected" : ""}>{label}</button>)}
                         </div>
