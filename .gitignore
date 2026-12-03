@@ -52,3 +52,5 @@ yarn-error.log*
 *.sqlite3
 *.db
 *.tar.gz
+
+/data/vendor-locations.json

@@ -21,10 +21,15 @@ export async function ensureLocalConfig(base = root) {
       if (copyError.code !== "EEXIST") throw copyError;
     }
   }
-  try {
-    await writeFile(path.join(base, "data/seed.json"), "[]\n", { flag: "wx" });
-  } catch (error) {
-    if (error.code !== "EEXIST") throw error;
+  for (const [name, empty] of [
+    ["seed.json", "[]\n"],
+    ["vendor-locations.json", "{}\n"],
+  ]) {
+    try {
+      await writeFile(path.join(base, "data", name), empty, { flag: "wx" });
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
   }
 }
 if (

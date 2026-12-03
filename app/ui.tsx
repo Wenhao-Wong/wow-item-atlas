@@ -1145,22 +1145,6 @@ export default function Atlas({
                         </div>
                       ))}
                     </section>
-                    {!!item.references.length && (
-                      <section className="panel">
-                        <h2>
-                          <Link2 size={18} />
-                          关联物品
-                        </h2>
-                        <p className="subtle">继续探索这条获取链</p>
-                        <div className="related-items">
-                          {item.references
-                            .filter((x) => x.id !== id)
-                            .map((r) => (
-                              <ItemLink key={r.id} item={r} />
-                            ))}
-                        </div>
-                      </section>
-                    )}
                     {item.warnings.map((w, i) => (
                       <p className="warning" key={i}>
                         {w}

@@ -89,3 +89,48 @@ test("known item names are linked on manual edits without guessing same-name IDs
   assert.ok(linked.references.some((x) => x.id === "4"));
   assert.ok(!linked.references.some((x) => ["5", "6"].includes(x.id)));
 });
+
+test("vendor locations use explicit NPC IDs, retain upstream coordinates, and label gaps", async () => {
+  const vendorRecord = {
+    title: "测试图纸",
+    url: "https://example.com/item/3",
+    metadata: {
+      temporary_vendors: {
+        vendors: [{ npc_id: 9, name: "测试商人", source: "货单" }],
+      },
+    },
+  };
+  const missing = await loadItem("3", async () => vendorRecord);
+  assert.match(
+    missing.sections.find((s) => s.type === "vendor").text,
+    /坐标：待补充/,
+  );
+  const extra = {
+    9: {
+      zone: "测试区域",
+      place: "测试营地",
+      coords: "约 1, 2（社区参考）",
+      sourceName: "位置参考",
+      sourceUrl: "https://example.com/npc/9",
+      note: "待实测",
+      checkedAt: "2026-12-03",
+    },
+  };
+  const supplemented = await loadItem("3", async () => vendorRecord, extra);
+  assert.match(
+    supplemented.sections.find((s) => s.type === "vendor").text,
+    /约 1, 2/,
+  );
+  assert.ok(supplemented.sources.some((s) => s.url === extra["9"].sourceUrl));
+  const upstream = structuredClone(vendorRecord);
+  upstream.metadata.temporary_vendors.vendors[0].coords = "3, 4";
+  const original = await loadItem("3", async () => upstream, extra);
+  assert.match(
+    original.sections.find((s) => s.type === "vendor").text,
+    /坐标：3, 4/,
+  );
+  assert.doesNotMatch(
+    original.sections.find((s) => s.type === "vendor").text,
+    /约 1, 2/,
+  );
+});

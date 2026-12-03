@@ -14,6 +14,16 @@ test("clean checkout creates usable empty data and preserves existing local conf
     );
     await ensureLocalConfig(root);
     assert.deepEqual(
+      JSON.parse(
+        await readFile(path.join(root, "data/vendor-locations.json"), "utf8"),
+      ),
+      {},
+    );
+    await writeFile(
+      path.join(root, "data/vendor-locations.json"),
+      '{"9":{"coords":"test"}}',
+    );
+    assert.deepEqual(
       JSON.parse(await readFile(path.join(root, "data/seed.json"), "utf8")),
       [],
     );
@@ -32,6 +42,12 @@ test("clean checkout creates usable empty data and preserves existing local conf
       '{"d1":"DB","project_id":"local-test"}',
     );
     await ensureLocalConfig(root);
+    assert.equal(
+      JSON.parse(
+        await readFile(path.join(root, "data/vendor-locations.json"), "utf8"),
+      )["9"].coords,
+      "test",
+    );
     assert.equal(
       JSON.parse(await readFile(path.join(root, "data/seed.json"), "utf8"))[0]
         .name,

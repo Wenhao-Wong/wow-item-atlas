@@ -1,7 +1,18 @@
 import { loadItem } from "../lib/catalog.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+let vendorLocations = {};
+try {
+  vendorLocations = JSON.parse(
+    await readFile(
+      new URL("../data/vendor-locations.json", import.meta.url),
+      "utf8",
+    ),
+  );
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
 const run = promisify(execFile);
 const pending = new Map();
 async function call(name, args) {
@@ -50,7 +61,7 @@ async function worker() {
   while (index < ids.length) {
     const id = ids[index++];
     try {
-      const i = await loadItem(String(id), call);
+      const i = await loadItem(String(id), call, vendorLocations);
       output.push(i);
       console.log(output.length, i.id, i.name);
     } catch (e) {

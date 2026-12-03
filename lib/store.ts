@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "@/app/chatgpt-auth";
 import seedData from "@/data/seed.json";
+import vendorLocations from "@/data/vendor-locations.json";
 import {
   loadItem,
   searchable,
@@ -35,7 +36,7 @@ export async function getItem(id: string, refresh = false): Promise<Item> {
   const cached = seed.find((x) => x.id === id);
   if (cached && !refresh) return cached;
   try {
-    return await loadItem(id);
+    return await loadItem(id, undefined, vendorLocations);
   } catch (e) {
     if (cached)
       return {
