@@ -2,6 +2,8 @@
 
 前端目标：`https://wenhao-wong.github.io/wow-item-atlas/`。物品地址使用 `#/item/物品ID`，可直接打开、刷新、转发，并支持浏览器前进后退，不依赖 GitHub Pages 的服务端路由。
 
+已部署的独立后台：`https://wow-item-atlas-api.walter-private.workers.dev`。公共地址写在 `frontend/deployment.json`，不含任何秘密。仓库配置变量 `ATLAS_API_BASE` 可覆盖默认值。
+
 后台使用自己的 Cloudflare Workers + D1，浏览器仅请求该独立后台。旧 Sites 服务不作为代理，不把旧平台域名写入 Pages 的构建配置。后续拍卖行价格可新增后台接口与独立数据表。
 
 ## 后台
@@ -21,8 +23,8 @@
 ## GitHub Pages
 
 1. 仓库 Settings → Pages → Build and deployment → Source 选择 **GitHub Actions**。
-2. Settings → Secrets and variables → Actions → Variables 添加非秘密变量 `ATLAS_API_BASE`，值为实际独立 API 的 HTTPS 根地址，不带路径。
-3. 推送 `main` 触发 `.github/workflows/pages.yml`。它验证测试、类型与构建，然后发布 `dist/pages`。未配置 API 地址时流程会停止，避免发布一个无法查询的入口。
+2. 默认使用 `frontend/deployment.json` 的独立 API 地址，无需填写变量。需要更换后台时，可在 Settings → Secrets and variables → Actions → Variables 添加非秘密变量 `ATLAS_API_BASE` 覆盖，值为实际 API 的 HTTPS 根地址，不带路径。
+3. 推送 `main` 触发 `.github/workflows/pages.yml`。它验证测试、类型与构建，然后发布 `dist/pages`。没有有效独立 API 地址时流程会停止，避免发布一个无法查询的入口。
 4. 检查工作流的实际 Pages URL 和网页。测试搜索、成品/材料/图纸跳转、复制链接后刷新、登录、个人修正、历史恢复和备份。
 
 Pages 只包含公共 API 地址与客户端代码，不包含 GitHub Client Secret、导入凭据、D1 绑定、首批私有资料文件或个人修正。

@@ -24,7 +24,7 @@ jobs:
       - name: Require independent API
         env:
           ATLAS_API_BASE: ${{ vars.ATLAS_API_BASE }}
-        run: node -e 'const u=new URL(process.env.ATLAS_API_BASE); if(u.protocol!=="https:" || u.hostname.endsWith("chatgpt.site")) process.exit(1)'
+        run: node -e 'const c=JSON.parse(require("fs").readFileSync("frontend/deployment.json","utf8")); const u=new URL(process.env.ATLAS_API_BASE || c.apiBase); if(u.protocol!=="https:" || u.hostname.endsWith("chatgpt.site")) process.exit(1)'
       - uses: actions/configure-pages@v5
       - run: npm run build:pages
         env:
