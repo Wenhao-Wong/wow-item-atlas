@@ -29,12 +29,13 @@ import {
   AlertCircle,
 } from "lucide-react";
 import type { Item, Ref } from "@/lib/types";
+import { siteHref, pageSearch, requestApi, downloadBackup, beginLogin } from "@/lib/client-runtime";
 import { validateItem, linkKnownItems } from "@/lib/catalog.mjs";
 
 // Keep item navigation independent of client-side RSC prefetching so links
 // work consistently in the deployed Worker and with browser back/forward.
 function Link(props: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
-  return <a {...props} />;
+  return <a {...props} href={props.href ? siteHref(props.href) : props.href} />;
 }
 
 const fmt = (v: string) =>
@@ -108,12 +109,7 @@ function LinkedText({ text, refs = [] }: { text?: string; refs?: Ref[] }) {
   parts.push(text.slice(last));
   return <span className="linked-text">{parts}</span>;
 }
-async function api(url: string, init?: RequestInit) {
-  const r = await fetch(url, init);
-  const d: any = await r.json();
-  if (!r.ok) throw Error(d.error || "操作失败");
-  return d;
-}
+const api = requestApi;
 export default function Atlas({
   mode,
   id,
@@ -151,7 +147,7 @@ export default function Atlas({
   }, []);
   useEffect(() => {
     if (mode !== "home") return;
-    const params = new URLSearchParams(location.search);
+    const params = new URLSearchParams(pageSearch());
     const term = params.get("q") || "";
     setQ(term);
     setQuery(term);
@@ -221,7 +217,7 @@ export default function Atlas({
       ) {
         e.preventDefault();
         if (mode === "home") input.current?.focus();
-        else location.href = "/";
+        else location.href = siteHref("/");
       }
     };
     window.addEventListener("keydown", handler);
@@ -265,13 +261,13 @@ export default function Atlas({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (mode !== "home") {
-      location.href = "/?q=" + encodeURIComponent(q);
+      location.href = siteHref("/?q=" + encodeURIComponent(q));
       return;
     }
     setQuery(q.trim());
     setPage(1);
     setFilter("all");
-    history.replaceState(null, "", "/?q=" + encodeURIComponent(q.trim()));
+    history.replaceState(null, "", siteHref("/?q=" + encodeURIComponent(q.trim())));
   };
   async function refresh() {
     if (!id) return;
@@ -297,7 +293,7 @@ export default function Atlas({
           note: "恢复至修订 #" + h.revision,
         }),
       });
-      location.href = "/item/" + id;
+      location.href = siteHref("/item/" + id);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -342,11 +338,11 @@ export default function Atlas({
         </div>
         <div className="nav-label">探索资料</div>
         <nav>
-          <a className={mode === "home" && !backup ? "active" : ""} href="/">
+          <a className={mode === "home" && !backup ? "active" : ""} href={siteHref("/")}>
             <Search size={18} />
             物品查询<span className="nav-key">/</span>
           </a>
-          <a href="/edit" className={mode === "edit" ? "active" : ""}>
+          <a href={siteHref("/edit")} className={mode === "edit" ? "active" : ""}>
             <Plus size={18} />
             新增物品
           </a>
@@ -441,9 +437,9 @@ export default function Atlas({
                   <p>
                     导出所有手动维护的物品及修改记录。在线查询数据与首批资料无需重复备份。
                   </p>
-                  <a className="primary-button" href="/api/export" download>
+                  <button className="primary-button" onClick={() => downloadBackup().catch((e) => setNotice(e.message))}>
                     下载 JSON 备份
-                  </a>
+                  </button>
                 </section>
                 <section className="panel">
                   <h2>
@@ -483,7 +479,7 @@ export default function Atlas({
                   的公开只读接口，显示物品、配方和任务的原始来源链接。属性推算、临时掉落记录与待核验信息分别标注。
                 </p>
                 <p>
-                  人工修正保存在你的账号下，不会被外部资料自动覆盖。当前网站仅向站点所有者开放。
+                  人工修正保存在你的账号下，不会被外部资料自动覆盖。网站可公开查询，人工修正与修改历史按登录账号隔离。
                 </p>
                 <p>
                   拍卖行行情尚未接入；未来会按市场、阵营、价格类型和采集时间独立记录。
@@ -1265,7 +1261,7 @@ function Editor({
           expected: initial.revision || 0,
         }),
       });
-      location.href = "/item/" + result.id;
+      location.href = siteHref("/item/" + result.id);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -1821,15 +1817,9 @@ function Editor({
               <div className="error" role="alert">
                 {error}
                 {error.includes("登录") && (
-                  <a
-                    href={
-                      "/signin-with-chatgpt?return_to=" +
-                      encodeURIComponent(location.pathname)
-                    }
-                    target="_top"
-                  >
+                  <button type="button" onClick={() => beginLogin().catch((e) => setError(e.message))}>
                     登录后继续
-                  </a>
+                  </button>
                 )}
               </div>
             )}

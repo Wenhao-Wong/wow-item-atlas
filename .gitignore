@@ -54,3 +54,10 @@ yarn-error.log*
 *.tar.gz
 
 /data/vendor-locations.json
+
+# Independent deployment identity and local catalog imports
+/backend/wrangler.jsonc
+/backend/.dev.vars*
+/backend/.wrangler/
+/backend/dist/
+/data/imports/

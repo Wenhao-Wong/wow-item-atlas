@@ -16,8 +16,15 @@
     "predev": "npm run setup:local",
     "prebuild": "npm run setup:local",
     "db:migrate:local": "node scripts/migrate-local.mjs",
-    "test": "node --test scripts/test-catalog.mjs scripts/test-local-config.mjs",
-    "typecheck": "tsc --noEmit"
+    "test": "node --test scripts/test-catalog.mjs scripts/test-local-config.mjs scripts/test-split.mjs",
+    "typecheck": "tsc --noEmit",
+    "build:pages": "vite build --config frontend/vite.config.ts",
+    "dev:pages": "vite --config frontend/vite.config.ts",
+    "test:split": "node --test scripts/test-split.mjs",
+    "prepare:recipes": "node scripts/prepare-recipes.mjs",
+    "import:recipes": "node scripts/import-recipes.mjs",
+    "dev:api": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js dev --config backend/wrangler.jsonc --port 8787 --inspector-port 0",
+    "deploy:api": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js deploy --config backend/wrangler.jsonc"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
