@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, createContext, useContext } from "react";
 import {
   Search,
   BookOpen,
@@ -75,7 +75,10 @@ const blank = (id = ""): Item => ({
   warnings: [],
   revision: 0,
 });
+const CurrentItemId = createContext<string | null>(null);
 export function ItemLink({ item }: { item: Ref }) {
+  const currentId = useContext(CurrentItemId);
+  if (item.id === currentId) return <span className="current-item" title="当前物品">{item.name}</span>;
   return (
     <Link className="item-link" href={"/item/" + item.id}>
       {item.name}
@@ -108,6 +111,101 @@ function LinkedText({ text, refs = [] }: { text?: string; refs?: Ref[] }) {
   }
   parts.push(text.slice(last));
   return <span className="linked-text">{parts}</span>;
+}
+function ItemSourceBlock({ section: s, item }: { section: Item["sections"][number]; item: Item }) {
+  const products = (s.products || []).filter((product) => product.id !== item.id);
+  return (
+    <article className="source-block">
+      <h3>
+        <span className={"source-icon " + s.type}>
+          {s.type === "craft" ? (
+            <Hammer size={18} />
+          ) : s.type === "quest" ? (
+            <ScrollText size={18} />
+          ) : s.type === "drop" ? (
+            <Swords size={18} />
+          ) : (
+            <Package size={18} />
+          )}
+        </span>
+        <LinkedText
+          text={s.title}
+          refs={item.references}
+        />
+      </h3>
+      <p>
+        <LinkedText
+          text={s.text}
+          refs={item.references}
+        />
+      </p>
+      {!!s.plans?.length && (
+        <div className="reference-list">
+          <h4>学习图纸</h4>
+          {s.plans.map((r) => (
+            <div key={r.id}>
+              <ItemLink item={r} />
+            </div>
+          ))}
+        </div>
+      )}
+      {!!s.items?.length && (
+        <div className="reference-list">
+          <h4>
+            {s.type === "craft" || s.type === "learn"
+              ? "制作材料"
+              : s.type === "quest"
+                ? "任务及关联环节所需物品"
+                : "关联物品"}
+          </h4>
+          {s.items.map((r, j) => (
+            <div key={r.id + "-" + j}>
+              <ItemLink item={r} />
+              <span className="amount">
+                × {r.count || 1}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {!!products.length && (
+        <div className="reference-list">
+          <h4>
+            {s.type === "learn"
+              ? "可制作物品"
+              : s.type === "craft" ? "其他产出" : "其他奖励物品（含可选）"}
+          </h4>
+          {products.map((r, j) => (
+            <div key={r.id + "-" + j}>
+              <ItemLink item={r} />
+              <span className="amount">
+                × {r.count || 1}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {s.note && (
+        <div className="source-note">
+          <LinkedText
+            text={s.note}
+            refs={item.references}
+          />
+        </div>
+      )}
+      {s.sourceUrl && (
+        <a
+          className="source-original"
+          href={s.sourceUrl}
+          target="_blank"
+          rel="noreferrer"
+        >
+          查看原始来源
+          <ExternalLink size={13} />
+        </a>
+      )}
+    </article>
+  );
 }
 const api = requestApi;
 export default function Atlas({
@@ -223,6 +321,8 @@ export default function Atlas({
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [mode]);
+  const acquisitionSections = (item?.sections || []).filter((section) => !["learn", "usage"].includes(section.type));
+  const purposeSections = (item?.sections || []).filter((section) => ["learn", "usage"].includes(section.type));
   const visible = useMemo(
     () =>
       rows.filter(
@@ -316,6 +416,7 @@ export default function Atlas({
     if (imported.current) imported.current.value = "";
   }
   return (
+    <CurrentItemId.Provider value={mode === "home" ? null : id || null}>
     <div className="app-shell">
       <aside className={"sidebar " + (mobile ? "open" : "")}>
         <Link href="/" className="brand">
@@ -922,167 +1023,35 @@ export default function Atlas({
                     </section>
                     <section className="panel acquisition">
                       <div className="section-top">
-                        <h2>
-                          <CornerDownRight size={20} />
-                          获取来源与用途
-                        </h2>
-                        <span className="count-badge">
-                          {item.sections.length}
-                        </span>
+                        <h2><CornerDownRight size={20} />获取来源</h2>
+                        <span className="count-badge">{acquisitionSections.length}</span>
                       </div>
-                      <div className="detail-tabs">
-                        {[
-                          ["all", "全部"],
-                          ["craft", "制作"],
-                          ["quest", "任务"],
-                          ["drop", "掉落"],
-                        ]
-                          .filter(
-                            ([v]) =>
-                              v === "all" ||
-                              item.sections.some((s) => s.type === v),
-                          )
-                          .map(([v, n]) => (
-                            <button
-                              key={v}
-                              onClick={() => setTab(v)}
-                              className={tab === v ? "selected" : ""}
-                            >
-                              {n}
-                            </button>
-                          ))}
-                      </div>
-                      {item.sections
-                        .filter((s) => tab === "all" || s.type === tab)
-                        .map((s, i) => (
-                          <article className="source-block" key={i}>
-                            <h3>
-                              <span className={"source-icon " + s.type}>
-                                {s.type === "craft" ? (
-                                  <Hammer size={18} />
-                                ) : s.type === "quest" ? (
-                                  <ScrollText size={18} />
-                                ) : s.type === "drop" ? (
-                                  <Swords size={18} />
-                                ) : (
-                                  <Package size={18} />
-                                )}
-                              </span>
-                              <LinkedText
-                                text={s.title}
-                                refs={item.references}
-                              />
-                            </h3>
-                            <p>
-                              <LinkedText
-                                text={s.text}
-                                refs={item.references}
-                              />
-                            </p>
-                            {!!s.plans?.length && (
-                              <div className="reference-list">
-                                <h4>学习图纸</h4>
-                                {s.plans.map((r) => (
-                                  <div key={r.id}>
-                                    <ItemLink item={r} />
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                            {!!s.items?.length && (
-                              <div className="reference-list">
-                                <h4>
-                                  {s.type === "craft" || s.type === "learn"
-                                    ? "制作材料"
-                                    : s.type === "quest"
-                                      ? "任务及关联环节所需物品"
-                                      : "关联物品"}
-                                </h4>
-                                {s.items.map((r, j) => (
-                                  <div key={r.id + "-" + j}>
-                                    <ItemLink item={r} />
-                                    <span className="amount">
-                                      × {r.count || 1}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                            {!!s.products?.length && (
-                              <div className="reference-list">
-                                <h4>
-                                  {s.type === "craft" || s.type === "learn"
-                                    ? "制作产出"
-                                    : "奖励物品（含可选）"}
-                                </h4>
-                                {s.products.map((r, j) => (
-                                  <div key={r.id + "-" + j}>
-                                    <ItemLink item={r} />
-                                    <span className="amount">
-                                      × {r.count || 1}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                            {s.note && (
-                              <div className="source-note">
-                                <LinkedText
-                                  text={s.note}
-                                  refs={item.references}
-                                />
-                              </div>
-                            )}
-                            {s.sourceUrl && (
-                              <a
-                                className="source-original"
-                                href={s.sourceUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                查看原始来源
-                                <ExternalLink size={13} />
-                              </a>
-                            )}
-                          </article>
-                        ))}
-                    </section>
-                    <section className="panel">
-                      <div className="section-top">
-                        <h2>
-                          <Link2 size={20} />
-                          用于制作
-                        </h2>
-                        {usageNext !== null && (
-                          <button
-                            className="secondary-button"
-                            onClick={loadUsage}
-                            disabled={usageBusy}
-                          >
-                            {usageBusy
-                              ? "查询中…"
-                              : usage === null
-                                ? "查询用途"
-                                : "加载更多"}
-                          </button>
-                        )}
-                      </div>
-                      {usage === null ? (
-                        <p className="subtle">
-                          反向查找哪些成品使用这件物品，继续探索它的用途。
-                        </p>
-                      ) : usage.length ? (
-                        <div className="usage-list">
-                          {usage.map((r) => (
-                            <ItemLink key={r.id} item={r} />
-                          ))}
+                      {acquisitionSections.length > 0 ? <>
+                        <div className="detail-tabs">
+                          {[["all", "全部"], ["craft", "制作"], ["quest", "任务"], ["drop", "掉落"], ["vendor", "购买 / 兑换"]]
+                            .filter(([value]) => value === "all" || acquisitionSections.some((section) => section.type === value))
+                            .map(([value, label]) => <button key={value} onClick={() => setTab(value)} className={tab === value ? "selected" : ""}>{label}</button>)}
                         </div>
-                      ) : (
-                        <p className="subtle">来源未提供可展示的制作产出。</p>
-                      )}
-                      {usageWarning && (
-                        <p className="warning">{usageWarning}</p>
-                      )}
+                        {acquisitionSections.filter((section) => tab === "all" || section.type === tab)
+                          .map((section, index) => <ItemSourceBlock key={index} section={section} item={item} />)}
+                      </> : <p className="subtle">获取来源待补充。</p>}
+                    </section>
+                    <section className="panel purposes">
+                      <h2><Link2 size={20} />用途</h2>
+                      {purposeSections.map((section, index) => <ItemSourceBlock key={index} section={section} item={item} />)}
+                      <div className={"reverse-usage" + (purposeSections.length ? " separated" : "")}>
+                        <div className="section-top">
+                          <h3>用于制作</h3>
+                          {usageNext !== null && <button className="secondary-button" onClick={loadUsage} disabled={usageBusy}>
+                            {usageBusy ? "查询中…" : usage === null ? "查询制作用途" : "加载更多"}
+                          </button>}
+                        </div>
+                        {usage === null ? <p className="subtle">查看哪些成品会用到这件物品。</p>
+                          : usage.some((ref) => ref.id !== item.id) ? <div className="usage-list">
+                            {usage.filter((ref) => ref.id !== item.id).map((ref) => <ItemLink key={ref.id} item={ref} />)}
+                          </div> : <p className="subtle">当前资料未列出使用这件物品的配方。</p>}
+                        {usageWarning && <p className="warning">{usageWarning}</p>}
+                      </div>
                     </section>
                   </div>
                   <aside className="detail-aside">
@@ -1162,6 +1131,7 @@ export default function Atlas({
         </main>
       </div>
     </div>
+    </CurrentItemId.Provider>
   );
 }
 function Editor({

@@ -1866,5 +1866,21 @@ code {
   font-size: 14px;
 }
 
+.current-item {
+  color: var(--muted);
+  font-weight: 400;
+}
+.reverse-usage {
+  margin-top: 20px;
+}
+.reverse-usage.separated {
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+.reverse-usage h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
 .account-bar { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.5rem 1.25rem; background:#eef4f2; color:#245e53; border-bottom:1px solid var(--line); font-size:.875rem; }
 .account-bar button { text-decoration:underline; white-space:nowrap; }
