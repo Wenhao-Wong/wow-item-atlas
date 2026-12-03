@@ -2,6 +2,22 @@
 
 本说明对应 GitHub Pages 前端与独立 Cloudflare Worker 后台。配方导入到公共基础资料，个人修正另存；更新基础资料不会覆盖任何账号的修正。请先确认后台 `/health` 返回 `ok: true`。
 
+正式网站：`https://wenhao-wong.github.io/wow-item-atlas/`
+
+正式 API：`https://wow-item-atlas-api.walter-private.workers.dev`
+
+配方导入不需要在网站登录。使用的是独立 `IMPORT_TOKEN`，由脚本通过 `ATLAS_IMPORT_TOKEN` 环境变量发送；它与 `GITHUB_CLIENT_SECRET`、Cloudflare 管理令牌是不同凭据。2026-12-03 交接时，专用导入凭据尚未设置；开始正式导入前先完成下方一次性准备，不要把鉴权失败误判为配方数据错误。
+
+## 一次性准备
+
+管理员生成并妥善保管一段至少 32 字符的随机导入口令。在本机仓库根目录执行下列命令，按提示输入该口令，直接保存到 Cloudflare：
+
+```sh
+npx wrangler secret put IMPORT_TOKEN --config backend/wrangler.jsonc
+```
+
+让运行导入脚本的进程通过环境变量 `ATLAS_IMPORT_TOKEN` 获得同一段口令。不要在聊天中提供口令，也不要把它放进配方文件、Git 提交或命令参数。已打开的 DSH 应用不会自动继承另一个终端后来设置的环境变量；由 DSH 根据其实际运行方式接入凭据，或在已设置该变量的同一终端执行导入脚本。DSH 只需此导入凭据，不需要 Cloudflare 账号密码或管理令牌。配置成功后，后续批次不重复授权。
+
 ## 数据来源与边界
 
 优先来源为 [无限图鉴关于页面](https://wuxianwow.com/about)、[MCP 接口](https://wuxianwow.com/mcp) 与每条记录的原页。2026-12-03 核对到该站自述使用中国国服客户端数据，但来源说明不等于游戏内实测。
@@ -48,10 +64,10 @@
 
 4. 从管理员取得本网站专用导入凭据，在本机安全设置 `ATLAS_IMPORT_TOKEN` 环境变量。该凭据只能用于公共资料导入/备份，不是 Cloudflare API Token，不得写入 JSON、命令参数、提交记录或聊天。不要向 DSH 提供 Cloudflare 账号密码。
 
-5. 先预览。将下方 `https://你的后台地址` 替换为部署说明记录的独立 API 根地址：
+5. 先预览：
 
    ```sh
-   node scripts/import-recipes.mjs --file work/blacksmithing-001.json --api https://你的后台地址
+   node scripts/import-recipes.mjs --file work/blacksmithing-001.json --api https://wow-item-atlas-api.walter-private.workers.dev
    ```
 
    输出每件条目的 `add` / `update` / `skip`、数量和 `digest`。预览不修改资料。重读来源但内容相同会跳过，避免重复保存。只改变核验时间也会跳过，保持原记录核验时间；如需登记重新核验，应另写明确的核验记录。
@@ -59,7 +75,7 @@
 6. 核对预览后正式导入，填写刚返回的 digest：
 
    ```sh
-   node scripts/import-recipes.mjs --file work/blacksmithing-001.json --api https://你的后台地址 --apply --digest 预览返回的digest --backup backups/blacksmithing-001-before.json
+   node scripts/import-recipes.mjs --file work/blacksmithing-001.json --api https://wow-item-atlas-api.walter-private.workers.dev --apply --digest 预览返回的digest --backup backups/blacksmithing-001-before.json
    ```
 
    工具先重新核对预览，再保存当前公共条目的本地备份，然后请求原子导入。任何其他导入改变了资料版本，都会要求重新预览。本批更新与引用索引一起提交，不会只导入半张配方。备份路径应每次不同。
@@ -91,4 +107,49 @@
 
 ## 可直接交给 DSH 的任务
 
-> 阅读 `docs/RECIPE_IMPORT.zh-CN.md` 与项目规则。只处理我指定的专业/配方批次；使用仓库准备脚本读取无限图鉴公开只读接口，核对国服适用性、来源、材料数量和所有物品引用。导入文件只放被忽略的本地数据目录。先运行导入预览并汇报新增、更新、跳过项及不确定性；获准正式导入后使用该 digest，保存导入前备份，并检查成品、图纸、材料连续跳转。不得整站镜像、覆盖个人修正、公开凭据，或导入无关攻略、补丁、行情。
+下面是任务模板。用户只需修改“本轮范围”一行。默认示例是锻造前 20 个配方，每批 5 个；此示例不代表已执行导入。用户明确提交这个任务后，范围内无异常的批次可以直接完成预览、备份和正式导入，不必逐批再问；需要扩大范围或遇到来源冲突时才暂停相关批次。
+
+```text
+任务：为现有无限物品志补充配方及关联物品，不重做网站。
+项目根目录：/Users/walterlife/wow
+代码目录：/Users/walterlife/wow/item-atlas
+本轮范围：锻造，offset 0 起的前 20 个配方；每批 5 个。完成本轮就停止。
+
+先遵守项目根目录 AGENTS.md 和项目规则，阅读本说明。
+使用现有 prepare-recipes.mjs 和 import-recipes.mjs，不另写爬虫或导入系统。
+默认不改源码、依赖、部署配置、网站访问权限，不重新构建或部署网站。
+首次检查依赖与 ATLAS_IMPORT_TOKEN，已有依赖不重复 npm ci。
+凭据缺失时只说明缺哪一项并停止写入，不索要聊天中的密码或令牌。
+
+来源：无限图鉴 https://wuxianwow.com/about、/legal、/mcp。
+本轮开头核对一次条款、国服适用性和 tools/list；不全文输出到聊天。
+只按指定专业/分类/配方 ID 读取，不下载整站数据，不采集攻略、补丁和行情。
+
+每批流程：
+1. 用准备脚本获取配方及其材料、成品、图纸，输出到 work/ 或 data/imports/。
+   文件名带本轮日期、专业、offset；文件已存在时先查进度，不直接覆盖或重新抓取。
+2. 程序校验导入格式、物品 ID、数量、来源链接、版本、核验时间。
+   确保配方 ID 不冒充物品 ID，材料、成品、图纸均使用正确物品 ID。
+   描述中的物品用显式 [[物品ID|名称]] 或 references；任务和怪物只描述。
+   未知坐标、掉率、学习来源写待核验，不补造数据。
+3. 调用导入预览，读取 add/update/skip 和 digest。
+   相同内容直接 skip；已有公共条目的更新只采用明确来源证据。
+   证据冲突或关键 ID/数量不明确时，暂停该条/批并记录原因，不以猜测继续。
+   仅因时间字段变化不要强行更新；没有新增或更新则跳过正式写入。
+4. 无异常时，使用同一导入包和刚取得的 digest，指定唯一 backups/ 路径，正式导入。
+   使用现有脚本保存覆盖前备份；不得绕过预览、鉴权、并发检查或备份。
+   409 时重新预览一次；仍冲突则停该批。鉴权失败不反复重试。
+5. 检查导入结果；首个成功批次与后续异常批次抽查网页成品、图纸和材料跳转。
+   普通后续批次检查目标物品查询结果与引用结构，无需每批重复整站浏览。
+   数据导入成功后后台立即提供新资料，不必推送数据到 GitHub或重新发布前端。
+6. 将 offset、实际 recipeIds、文件路径、digest、importId、数量和失败原因
+   保存到 work/recipe-import-progress.json；绝不记录凭据。
+   先记录成功结果，再推进 offset。按来源分页实际返回数量前进，避免跳页。
+   来源提前结束时停止；重启先读进度，从未完成批次继续，不从头全部重跑。
+
+控制对话成本：用脚本处理数据，不把整份 JSON、网页、源码或成功日志塞入聊天。
+仅在异常需要决策时提问；普通批次不用反复确认，不运行与数据导入无关的完整测试。
+最终只汇报：专业/范围、处理配方数、实际新增/更新/跳过物品数、失败项、
+来源与时间、进度/备份路径、1–3 个可点击的站内抽查链接。
+注意配方数与物品数不同，材料和图纸也计入物品数；复用材料不要重复计数。
+```
