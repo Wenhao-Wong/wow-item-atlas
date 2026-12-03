@@ -11,6 +11,7 @@ export type Item = {
   attributes: { label: string; value: string }[];
   sections: {
     type: string;
+    sourceKey?: string;
     title: string;
     text: string;
     items?: Ref[];

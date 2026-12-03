@@ -124,6 +124,11 @@ export class Store {
     const version = (await this.db.prepare("SELECT version FROM catalog_lock WHERE id=1").first()).version;
     const current = (await this.db.prepare("SELECT id,content_hash FROM catalog_items WHERE id IN (" + items.map(() => "?").join(",") + ")").bind(...items.map((item) => item.id)).all()).results;
     const hashes = new Map(current.map((row) => [row.id, row.content_hash]));
+    if (bundle.baseHashes) for (const item of items) {
+      const fallback=seed.find(x=>x.id===item.id);
+      const actual=hashes.get(item.id) ?? (fallback ? await hash(semanticItem(fallback)) : null);
+      if(actual!==bundle.baseHashes[item.id]) throw Object.assign(Error("物品 "+item.id+" 的合并基线已变化，请重新合并后预览"),{status:409});
+    }
     const changes = [];
     for (const item of items) {
       const contentHash = await hash(semanticItem(item));

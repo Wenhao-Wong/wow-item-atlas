@@ -51,6 +51,8 @@ const names: Record<string, string> = {
   drop: "怪物掉落",
   gather: "采集 / 钓鱼",
   world: "探索 / 开容器",
+  open: "开启容器",
+  contains: "容器内容",
   unknown: "待补充",
   vendor: "商人 / 兑换",
   usage: "任务用途",
@@ -156,6 +158,7 @@ function ItemSourceBlock({ section: s, item }: { section: Item["sections"][numbe
           <h4>
             {s.type === "craft" || s.type === "learn"
               ? "制作材料"
+              : s.type === "open" ? "来源容器"
               : s.type === "quest"
                 ? "任务及关联环节所需物品"
                 : "关联物品"}
@@ -163,9 +166,9 @@ function ItemSourceBlock({ section: s, item }: { section: Item["sections"][numbe
           {s.items.map((r, j) => (
             <div key={r.id + "-" + j}>
               <ItemLink item={r} />
-              <span className="amount">
+              {(s.type !== "open" || r.count !== undefined) && <span className="amount">
                 × {r.count || 1}
-              </span>
+              </span>}
             </div>
           ))}
         </div>
@@ -175,14 +178,15 @@ function ItemSourceBlock({ section: s, item }: { section: Item["sections"][numbe
           <h4>
             {s.type === "learn"
               ? "可制作物品"
+              : s.type === "contains" ? "可开出物品"
               : s.type === "craft" ? "其他产出" : "其他奖励物品（含可选）"}
           </h4>
           {products.map((r, j) => (
             <div key={r.id + "-" + j}>
               <ItemLink item={r} />
-              <span className="amount">
+              {(s.type !== "contains" || r.count !== undefined) && <span className="amount">
                 × {r.count || 1}
-              </span>
+              </span>}
             </div>
           ))}
         </div>
@@ -323,8 +327,8 @@ export default function Atlas({
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [mode]);
-  const acquisitionSections = (item?.sections || []).filter((section) => !["learn", "usage"].includes(section.type));
-  const purposeSections = (item?.sections || []).filter((section) => ["learn", "usage"].includes(section.type));
+  const acquisitionSections = (item?.sections || []).filter((section) => !["learn", "usage", "contains"].includes(section.type));
+  const purposeSections = (item?.sections || []).filter((section) => ["learn", "usage", "contains"].includes(section.type));
   const visible = useMemo(
     () =>
       rows.filter(
@@ -1030,7 +1034,7 @@ export default function Atlas({
                       </div>
                       {acquisitionSections.length > 0 ? <>
                         <div className="detail-tabs">
-                          {[["all", "全部"], ["gather", "采集 / 钓鱼"], ["craft", "制作"], ["quest", "任务"], ["drop", "掉落"], ["world", "探索 / 开容器"], ["vendor", "购买 / 兑换"]]
+                          {[["all", "全部"], ["gather", "采集 / 钓鱼"], ["craft", "制作"], ["quest", "任务"], ["drop", "掉落"], ["open", "开启容器"], ["world", "探索 / 物件"], ["vendor", "购买 / 兑换"]]
                             .filter(([value]) => value === "all" || acquisitionSections.some((section) => section.type === value))
                             .map(([value, label]) => <button key={value} onClick={() => setTab(value)} className={tab === value ? "selected" : ""}>{label}</button>)}
                         </div>

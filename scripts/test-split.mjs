@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { Store } from "../backend/store.mjs";
 import { issueSession, verifySession, authRoute, hash } from "../backend/auth.mjs";
 import { handleRequest, readJson } from "../backend/index.mjs";
-import { validateBundle } from "../lib/recipe-import.mjs";
+import { validateBundle, semanticItem } from "../lib/recipe-import.mjs";
 
 export function database() {
   const sqlite = new DatabaseSync(":memory:");
@@ -30,6 +30,18 @@ export const fixture = (id = "2147483001") => ({
 });
 const bundle = (items = [fixture()]) => ({ format: "wow-item-atlas/catalog-v1", preparedAt: "2026-12-03T00:00:00Z", note: "测试导入", items });
 const offline = async () => { throw Error("synthetic offline"); };
+test("public merge baselines reject stale updates even when a new preview is requested",async()=>{
+ const store=new Store({DB:database()},null,offline);const original=bundle();
+ const start=await store.importCatalog(original,"preview",null,alice);await store.importCatalog(original,"apply",start.digest,alice);
+ const current=await store.getItem(original.items[0].id);
+ const prepared={...bundle([{...current,description:"已合并的来源"}]),baseHashes:{[current.id]:await hash(semanticItem(current))}};
+ assert.equal((await store.importCatalog(prepared,"preview",null,alice)).updated,1);
+ const edit=bundle([{...current,name:"其他维护者的新修改"}]);const preview=await store.importCatalog(edit,"preview",null,alice);await store.importCatalog(edit,"apply",preview.digest,alice);
+ await assert.rejects(()=>store.importCatalog(prepared,"preview",null,alice),/合并基线已变化/);
+ const absent=bundle([fixture("2147483009")]);absent.baseHashes={"2147483009":null};assert.equal((await store.importCatalog(absent,"preview",null,alice)).added,1);
+ const seed=JSON.parse(readFileSync(new URL("../data/seed.json",import.meta.url),"utf8"))[0];
+ if(seed){const pkg=bundle([{...seed,description:seed.description+"测试补充"}]);pkg.baseHashes={[seed.id]:await hash(semanticItem(seed))};assert.equal((await store.importCatalog(pkg,"preview",null,alice)).added,1);}
+});
 test("sessions reject tampering, expiry and cross-account confusion", async () => {
   const token = await issueSession(alice, secret, 1000000);
   assert.equal((await verifySession(token, secret, 1000001)).id, alice.id);
