@@ -2031,7 +2031,10 @@ h4 {
   background: var(--gold);
 }
 .hero {
-  grid-template-columns: 1fr;
+  grid-template-columns: 1.12fr 1fr;
+}
+.hero-copy .search-box {
+  margin-top: 22px;
 }
 .hero h1 {
   color: var(--parchment);
@@ -2433,3 +2436,61 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== 首页合成树示例（恢复，深色配色） ===== */
+.hero-map {
+  background: var(--panel);
+  border: 1px solid #4d4231;
+}
+.hero-map:after {
+  border: 1px solid #2a2318;
+}
+.map-label {
+  color: var(--gold-l);
+}
+.map-root {
+  border: 1px solid var(--line-2);
+  background: #15171b;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+.map-root > svg {
+  color: var(--muted);
+}
+.quality-line {
+  background: #4fc3f7;
+}
+.map-root small {
+  color: var(--muted);
+}
+.map-root strong {
+  color: var(--parchment);
+}
+.map-branch {
+  color: #7d828c;
+}
+.map-branch:before {
+  background: var(--line-2);
+}
+.map-branch a {
+  background: #15171b;
+  border: 1px solid var(--line-2);
+  color: var(--gold-l);
+}
+.map-branch a:hover {
+  border-color: var(--gold-d);
+}
+.map-branch a span {
+  color: var(--muted);
+}
+.map-caption {
+  color: #7d828c;
+}
+@media (max-width: 950px) {
+  .hero {
+    grid-template-columns: 1fr;
+  }
+  .hero-copy > p {
+    position: static;
+  }
+}
+

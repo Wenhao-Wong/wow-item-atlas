@@ -546,15 +546,6 @@ export default function Atlas({
             <Search size={18} />
             物品查询<span className="nav-key">/</span>
           </a>
-          <button
-            onClick={() => {
-              openSuggest({ itemId: mode === "item" ? id : undefined, itemName: item?.name });
-              setMobile(false);
-            }}
-          >
-            <MessageSquarePlus size={18} />
-            修改建议
-          </button>
         </nav>
         <div className="sidebar-divider" />
         <div className="nav-label">最近浏览</div>
@@ -623,21 +614,51 @@ export default function Atlas({
                     <br />
                     从成品到材料，让每一次点击都有答案。
                   </p>
+                  <form className="search-box" onSubmit={submit}>
+                    <Search size={23} />
+                    <input
+                      ref={input}
+                      value={q}
+                      onChange={(e) => setQ(e.target.value)}
+                      placeholder="输入物品名称、部分名称或物品 ID"
+                      aria-label="搜索物品"
+                    />
+                    <kbd>/</kbd>
+                    <button type="submit">查询物品</button>
+                  </form>
                 </div>
-              </section>
-              <section className="search-section">
-                <form className="search-box" onSubmit={submit}>
-                  <Search size={23} />
-                  <input
-                    ref={input}
-                    value={q}
-                    onChange={(e) => setQ(e.target.value)}
-                    placeholder="输入物品名称、部分名称或物品 ID"
-                    aria-label="搜索物品"
-                  />
-                  <kbd>/</kbd>
-                  <button type="submit">查询物品</button>
-                </form>
+                <div className="hero-map">
+                  <div className="map-label">
+                    <Link2 size={15} />
+                    沿着物品，继续探索
+                  </div>
+                  <Link className="map-root" href="/item/250528">
+                    <span className="quality-line" />
+                    <div>
+                      <small>专业制作 · 锻造</small>
+                      <strong>老兵的镀银链甲头盔</strong>
+                    </div>
+                    <ChevronRight size={17} />
+                  </Link>
+                  <div className="map-branch">
+                    <CornerDownRight size={18} />
+                    <Link href="/item/2841">
+                      青铜锭 <span>×15</span>
+                    </Link>
+                    <Link href="/item/3478">
+                      粗制砂轮 <span>×6</span>
+                    </Link>
+                  </div>
+                  <div className="map-branch deeper">
+                    <CornerDownRight size={18} />
+                    <Link href="/item/2840">铜锭</Link>
+                    <span className="map-plus">+</span>
+                    <Link href="/item/3576">锡锭</Link>
+                  </div>
+                  <div className="map-caption">
+                    合成关系示意，仅展示部分材料；点击查看完整配方
+                  </div>
+                </div>
               </section>
               {query && (
                 <section className="catalog">
@@ -648,13 +669,6 @@ export default function Atlas({
                         搜索“{query}” · {busy ? "查询中" : total + " 条结果"}
                       </p>
                     </div>
-                    <button
-                      className="quiet-button"
-                      onClick={() => openSuggest({ kind: "资料补充", itemName: query })}
-                    >
-                      <MessageSquarePlus size={16} />
-                      补充资料
-                    </button>
                   </div>
                   <div className="filter-row">
                     {[
@@ -766,13 +780,7 @@ export default function Atlas({
                     <div className="empty-state">
                       <Package size={32} />
                       <h3>暂未找到匹配物品</h3>
-                      <p>尝试缩短名称，或使用物品 ID 查询。</p>
-                      <button
-                        className="secondary-button"
-                        onClick={() => openSuggest({ kind: "资料补充", itemName: query })}
-                      >
-                        提交资料补充
-                      </button>
+                      <p>尝试缩短名称，或使用物品 ID 查询；进入物品页后可提交资料补充。</p>
                     </div>
                   )}
                   {visible.length > 0 && (
@@ -797,12 +805,7 @@ export default function Atlas({
                       <Link2 size={14} />
                       物品名称均可点击，继续追查相关材料和来源
                     </span>
-                    <button
-                      className="link-button"
-                      onClick={() => openSuggest({ kind: "资料补充", itemName: query })}
-                    >
-                      有缺漏？提交修改建议
-                    </button>
+                    <span>有缺漏可在物品页提交修改建议</span>
                   </div>
                 </section>
               )}
