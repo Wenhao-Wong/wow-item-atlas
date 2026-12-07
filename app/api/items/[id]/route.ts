@@ -1,4 +1,4 @@
-import { getItem, save, writeGuard } from "@/lib/store";
+import { getItem } from "@/lib/store";
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -12,25 +12,8 @@ export async function GET(
     );
   } catch {
     return Response.json(
-      { error: "来源暂不可用或尚未收录此物品，可手动补充。" },
+      { error: "来源暂不可用或尚未收录此物品，可提交资料补充。" },
       { status: 404 },
     );
-  }
-}
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  try {
-    writeGuard(request);
-    if (Number(request.headers.get("content-length")) > 250000)
-      return Response.json({ error: "条目过大" }, { status: 413 });
-    const { id } = await params;
-    const b: any = await request.json();
-    if (JSON.stringify(b).length > 250000 || b.item?.id !== id)
-      throw Error("物品数据不正确");
-    return Response.json(await save(b.item, b.note, Number(b.expected) || 0));
-  } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: 400 });
   }
 }

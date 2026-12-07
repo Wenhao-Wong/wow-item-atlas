@@ -1,5 +1,5 @@
 import { remoteCall } from "@/lib/catalog.mjs";
-import { owned, seed } from "@/lib/store";
+import { seed } from "@/lib/store";
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -11,9 +11,7 @@ export async function GET(
     0,
     Number(new URL(request.url).searchParams.get("offset")) || 0,
   );
-  const merged = new Map(seed.map((x) => [x.id, x]));
-  (await owned()).forEach((x) => merged.set(x.id, x));
-  const known = [...merged.values()]
+  const known = seed
     .filter((x) =>
       x.sections.some(
         (s) => s.type === "craft" && s.items?.some((r) => r.id === id),
@@ -52,7 +50,7 @@ export async function GET(
     return Response.json({
       items: known,
       next: null,
-      warning: "在线用途暂不可用，仅显示首批资料与人工修正中的关联。",
+      warning: "在线用途暂不可用，仅显示已保存资料中的关联。",
     });
   }
 }

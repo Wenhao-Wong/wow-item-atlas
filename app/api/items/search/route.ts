@@ -30,7 +30,7 @@ export async function GET(request: Request) {
       }));
       total = r.total ?? r.total_count ?? results.length;
     } catch {
-      warning = "在线来源暂不可用，当前仅搜索首批资料和你的修正条目。";
+      warning = "在线来源暂不可用，当前仅搜索已保存资料。";
     }
     const merged = new Map(results.map((x) => [x.id, x]));
     if (page === 1) local.forEach((x: any) => merged.set(x.id, x));

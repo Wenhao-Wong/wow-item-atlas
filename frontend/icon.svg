@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="无限物品志">
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1d79a"/>
+      <stop offset="0.5" stop-color="#c9aa71"/>
+      <stop offset="1" stop-color="#7d6435"/>
+    </linearGradient>
+    <radialGradient id="bg" cx="0.5" cy="0.4" r="0.75">
+      <stop offset="0" stop-color="#2b3a67"/>
+      <stop offset="1" stop-color="#0b1022"/>
+    </radialGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbf3dd"/>
+      <stop offset="1" stop-color="#d9c9a3"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="url(#frame)"/>
+  <rect x="6" y="6" width="52" height="52" rx="9" fill="url(#bg)"/>
+  <path d="M14 44c6-4 12-4 18 0 6-4 12-4 18 0V26c-6-4-12-4-18 0-6-4-12-4-18 0z" fill="url(#page)" stroke="#6b5326" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M32 26v18" stroke="#6b5326" stroke-width="1.6"/>
+  <path d="M32 12l3.2 7.4 7.8.6-6 5 1.9 7.6L32 28.4l-6.9 4.2 1.9-7.6-6-5 7.8-.6z" fill="#ffd166" stroke="#8a6a1f" stroke-width="1.2" stroke-linejoin="round"/>
+  <circle cx="32" cy="22" r="2.2" fill="#7fb3e0"/>
+</svg>

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "无限物品志 · 每一件物品，都有来处",
+  title: "无限物品志 · 深度物品查询",
   description:
-    "魔兽世界无限中文物品查询。沿物品、配方和材料连续探索，记录你的核验与修正。",
+    "魔兽世界无限中文物品查询。查询属性，追溯来源；发现缺漏可提交修改建议或资料补充。",
 };
 export default function RootLayout({
   children,
