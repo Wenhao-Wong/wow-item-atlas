@@ -134,3 +134,13 @@ test("vendor locations use explicit NPC IDs, retain upstream coordinates, and la
     /约 1, 2/,
   );
 });
+
+test("both upstream hammer names link the canonical tool in recipe text", async () => {
+  for (const name of ["铁匠锤", "铁匠之锤"]) {
+    const item = await loadItem("1", async (_, a) => a.id === "item:1" ? record : {
+      ...recipe, metadata: { ...recipe.metadata, tools: [name] },
+    });
+    assert.equal(item.references.find((r) => r.id === "5956")?.name, "铁匠之锤");
+    assert.match(item.sections.find((s) => s.type === "craft").text, /工具：铁匠之锤/);
+  }
+});

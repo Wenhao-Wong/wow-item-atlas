@@ -61,3 +61,29 @@ ATLAS_API_BASE=http://127.0.0.1:8787 npm run dev:pages
 本地后台的 `EXTRA_ALLOWED_ORIGINS` 设为 `http://127.0.0.1:5174`。生产配置不添加开发 Origin。
 
 验证：`npm test`、`npm run typecheck`、`npm run build:pages`。原有 `npm run dev` / `npm run build` 保留用于旧 Sites 版本维护，不代表 GitHub Pages 部署方式。
+
+## 2026-12-08 维护状态
+
+- 当前未配置 `RESEND_API_KEY` 与 `SUGGEST_FROM`，有效建议返回邮件草稿，由用户在邮件客户端确认发送；网站不会自动投递。不能将返回草稿或打开邮件客户端报告为邮件已送达。
+- 启用自动发信前，需准备 Resend 密钥和已验证域名对应的发件地址。仅在本机交互输入：
+
+```sh
+npx wrangler secret put RESEND_API_KEY --config backend/wrangler.jsonc
+npx wrangler secret put SUGGEST_FROM --config backend/wrangler.jsonc
+```
+
+设置后用明确标注的维护测试建议向 `598449724@qq.com` 发送一次，并让收件人确认收到；服务商接受请求也不等于最终送达。不要把密钥写入代码、配置示例或聊天。本轮没有配置这些凭据、没有真实投递邮件。
+
+接口冒烟验证（不登录、不写物品；默认只提交无效建议验证校验）：
+
+```sh
+node scripts/test-api.mjs --api https://wow-item-atlas-api.walter-private.workers.dev
+```
+
+追加 `--submit-suggestion` 会提交一条标注为维护测试的有效建议；若已配置发信服务，可能真实发信，执行前应有明确发送授权。
+
+### 旧数据库表清理：等待确认
+
+2026-12-08 只读核查：`entries` 1 行、`revisions` 1 行、`oauth_states` 0 行、`oauth_handoffs` 0 行。当前运行代码无这些表的读取或写入路径；历史迁移仍留作历史记录。
+
+删除会移除旧个人资料和修改记录，尚未执行。确认后先单独备份这四张表及其结构到被忽略的 `backups/`，核对可恢复，再仅删除这四张表。不得删除或改写任何 `catalog_*` 表（包括 `catalog_imports`），也不动 `d1_migrations` 或 Cloudflare 内部表。清理前后核对公共表行数与内容摘要、健康和查询接口。不要在未经确认时新增会自动执行删除的迁移。

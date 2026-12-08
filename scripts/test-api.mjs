@@ -1,80 +1,39 @@
 import assert from "node:assert/strict";
-const base = "http://127.0.0.1:5173";
-const login = await fetch(base + "/signin-with-chatgpt?return_to=/", {
-  redirect: "manual",
-});
-const cookie = login.headers.get("set-cookie")?.split(";")[0];
-assert.ok(cookie, "Development sign-in cookie");
-const fixture = {
-  id: "2147483001",
-  name: "本地验证物品",
-  aliases: ["测试别名"],
-  quality: "普通",
-  qualityId: 1,
-  category: "物品",
-  level: null,
-  description: "测试记录，未发送到生产站点",
-  attributes: [],
-  sections: [],
-  references: [],
-  sources: [{ name: "本地自动验证", note: "合成数据" }],
-  version: "test",
-  region: "test",
-  status: "待核验",
-  checkedAt: "",
-  updatedAt: "",
-  warnings: [],
-  revision: 0,
-};
-async function put(item, expected, auth = true, origin = base) {
-  return fetch(base + "/api/items/" + item.id, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Origin: origin,
-      ...(auth ? { cookie } : {}),
-    },
-    body: JSON.stringify({ item, note: "本地接口验证", expected }),
-  });
-}
-let r = await put(fixture, 0, false);
-assert.equal(r.status, 400);
-assert.match((await r.json()).error, /登录/);
-r = await put(fixture, 0, true, "https://untrusted.example");
-assert.ok([400, 403].includes(r.status));
-r = await put(fixture, 0);
-let d = await r.json();
-assert.equal(r.status, 200, JSON.stringify(d));
-assert.equal(d.revision, 1);
-r = await fetch(base + "/api/items/" + fixture.id, { headers: { cookie } });
-d = await r.json();
-assert.equal(d.name, fixture.name);
-assert.equal(d.revision, 1);
-const race = await Promise.all([
-  put({ ...fixture, name: "并发甲" }, 1),
-  put({ ...fixture, name: "并发乙" }, 1),
-]);
-assert.deepEqual(race.map((x) => x.status).sort(), [200, 400]);
-r = await fetch(base + "/api/history/" + fixture.id, { headers: { cookie } });
-d = await r.json();
-assert.equal(d.length, 2);
-assert.deepEqual(
-  d.map((x) => x.revision),
-  [2, 1],
-);
-r = await put({ ...fixture, name: "恢复后的测试物品" }, 2);
+import { parseArgs } from "node:util";
+const { values } = parseArgs({ options: {
+  api: { type: "string", default: "http://127.0.0.1:8787" },
+  "submit-suggestion": { type: "boolean", default: false },
+} });
+const base = new URL(values.api);
+assert.ok(base.protocol === "https:" || base.protocol === "http:" && ["127.0.0.1", "localhost"].includes(base.hostname));
+assert.ok(!base.username && !base.password && !base.search && !base.hash && base.pathname === "/", "Provide an API root without credentials");
+const request = (path, init) => fetch(new URL(path, base), { ...init, redirect: "error", signal: AbortSignal.timeout(30000) });
+let r = await request("/api/items/5956");
 assert.equal(r.status, 200);
-assert.equal((await r.json()).revision, 3);
-r = await fetch(
-  base + "/api/items/search?q=" + encodeURIComponent("测试别名"),
-  { headers: { cookie } },
-);
-assert.ok((await r.json()).items.some((x) => x.id === fixture.id));
-r = await fetch(base + "/api/export", { headers: { cookie } });
-d = await r.json();
-assert.equal(d.format, "wow-item-atlas/v1");
-assert.ok(d.items.some((x) => x.id === fixture.id));
-assert.equal(d.histories.find((x) => x.id === fixture.id).revisions.length, 3);
-console.log(
-  "PASS: sign-in, write authorization, origin guard, durable reads, concurrent revision conflict, history, restore, alias search, backup export.",
-);
+const item = await r.json();
+assert.equal(item.id, "5956");
+assert.equal(item.name, "铁匠之锤");
+r = await request("/api/items/search?q=5956");
+assert.equal(r.status, 200);
+assert.ok((await r.json()).items.some((x) => x.id === "5956"));
+// No item writes, login cookies, personal history, export or import requests.
+r = await request("/api/suggest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: "短" }) });
+assert.equal(r.status, 400);
+assert.match((await r.json()).error, /5.*2000/);
+if (values["submit-suggestion"]) {
+  // Explicit opt-in: may send a real email when a provider is configured.
+  r = await request("/api/suggest", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: "修改建议", itemId: "5956", itemName: item.name,
+      content: "维护验证：公开建议入口测试，无需修改物品资料。", pageUrl: "https://wenhao-wong.github.io/wow-item-atlas/#/item/5956" }),
+  });
+  assert.equal(r.status, 200);
+  const result = await r.json();
+  assert.equal(typeof result.sent, "boolean");
+  if (!result.sent) {
+    assert.equal(result.fallback?.to, "598449724@qq.com");
+    assert.ok(result.fallback.subject && result.fallback.body);
+  }
+  console.log(result.sent ? "Suggestion accepted by mail provider (inbox delivery not confirmed)." : "Mail draft returned; no email sent.");
+}
+console.log("PASS: anonymous lookup, search and suggestion validation; no item data written.");

@@ -3,15 +3,15 @@
   "main": "index.mjs",
   "compatibility_date": "2026-05-15",
   "workers_dev": true,
-  "d1_databases": [{
-    "binding": "DB",
-    "database_name": "wow-item-atlas",
-    "database_id": "REPLACE_WITH_DATABASE_ID",
-    "migrations_dir": "migrations"
-  }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "wow-item-atlas",
+      "database_id": "REPLACE_WITH_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
   "vars": {
-    "FRONTEND_URL": "https://wenhao-wong.github.io/wow-item-atlas/",
-    "GITHUB_CLIENT_ID": "REPLACE_WITH_OAUTH_CLIENT_ID",
-    "IMPORTER_GITHUB_IDS": ""
+    "FRONTEND_URL": "https://wenhao-wong.github.io/wow-item-atlas/"
   }
 }
