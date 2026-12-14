@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useMemo, useRef, createContext, useContext } from "react";
+import { useState, useEffect, useMemo, useRef, useId, createContext, useContext } from "react";
 import {
   Search,
   BookOpen,
@@ -23,6 +23,9 @@ import {
 } from "lucide-react";
 import type { Item, Ref } from "@/lib/types";
 import { siteHref, pageSearch, requestApi, submitSuggestion } from "@/lib/client-runtime";
+
+type Section = Item["sections"][number];
+type Attr = Item["attributes"][number];
 
 // Keep item navigation independent of client-side RSC prefetching so links
 // work consistently in the deployed Worker and with browser back/forward.
@@ -85,101 +88,394 @@ function LinkedText({ text, refs = [] }: { text?: string; refs?: Ref[] }) {
   parts.push(text.slice(last));
   return <span className="linked-text">{parts}</span>;
 }
-function ItemSourceBlock({ section: s, item }: { section: Item["sections"][number]; item: Item }) {
-  const products = (s.products || []).filter((product) => product.id !== item.id);
+
+// 模块开关只在本机记忆，不需要登录。首次渲染用默认值，避免服务端与客户端不一致。
+const MODULE_DEFAULTS: Record<string, boolean> = {
+  attributes: true,
+  acquisition: true,
+  purposes: true,
+  provenance: false,
+  sources: false,
+};
+const MODULE_KEY = "atlas-modules";
+function loadModules(): Record<string, boolean> {
+  const out = { ...MODULE_DEFAULTS };
+  try {
+    const raw = JSON.parse(localStorage.getItem(MODULE_KEY) || "{}");
+    for (const key of Object.keys(MODULE_DEFAULTS))
+      if (typeof raw?.[key] === "boolean") out[key] = raw[key];
+  } catch {}
+  return out;
+}
+
+// 稳定来源标识：优先用来源自带的 sourceKey，否则用「类型|标题|来源链接」。
+// 同名条目按数据顺序加序号，不使用筛选后的数组下标。
+function sectionKeys(sections: Section[]) {
+  const seen = new Map<string, number>();
+  const map = new Map<Section, string>();
+  for (const s of sections) {
+    const base = s.sourceKey || [s.type, s.title, s.sourceUrl || ""].join("|");
+    const n = seen.get(base) || 0;
+    seen.set(base, n + 1);
+    map.set(s, n ? base + "#" + n : base);
+  }
+  return map;
+}
+
+const PROFESSIONS = "采矿|草药学|钓鱼|剥皮|锻造|裁缝|制皮|炼金术|工程学|附魔|烹饪|急救|毒药|理解";
+const NO_VALUE = /来源未提供|未提供可靠|待补充|待核验|未知/;
+// 只读取明确写出的字段；值为「来源未提供」等占位时视为没有该字段，不推测。
+function fieldValue(text: string, labels: string[]) {
+  for (const label of labels) {
+    const m = new RegExp("(?:^|[\\n；;])\\s*" + label + "[：:]\\s*([^\\n；;]+)").exec(text);
+    const v = m?.[1]?.trim().replace(/[。.]$/, "");
+    if (v && !NO_VALUE.test(v)) return v;
+  }
+  return "";
+}
+function statusTags(note: string) {
+  if (/临时数据/.test(note)) return ["临时资料"];
+  const tags: string[] = [];
+  if (/玩家反馈|用户确认|玩家提供/.test(note)) tags.push("玩家反馈");
+  if (/待核验|待核实|未确认|待实测|未独立核验/.test(note)) tags.push("待核实");
+  if (/探索赛季|SoD/.test(note)) tags.push("探索赛季参考");
+  if (/混合来源|混合数据库/.test(note)) tags.push("混合参考");
+  if (/玩家拾取记录|玩家录制|玩家记录/.test(note)) tags.push("玩家记录");
+  if (/QuestieDB|经典旧世/.test(note)) tags.push("经典参考");
+  if (/临时/.test(note)) tags.unshift("临时资料");
+  if (/未做(?:国服)?游戏内实测/.test(note)) tags.push("未实测");
+  return tags;
+}
+function summarize(s: Section, item: Item) {
+  const text = s.text || "";
+  const zone = fieldValue(text, ["所在区域", "参考区域", "区域", "具体区域", "参考采集地图", "采集地图"]);
+  const place = fieldValue(text, ["位置", "位置参考"]);
+  const craftAt = fieldValue(text, ["制作地点"]);
+  const where = place && zone ? zone + " · " + place : place || zone || craftAt;
+  let skill = "";
+  const m = new RegExp("(?:需要|学习方式：|职业熟练度：)(" + PROFESSIONS + ")\\s*(\\d{1,3})").exec(text);
+  if (m) skill = m[1] + " " + m[2];
+  else {
+    const skin = /剥皮熟练度参考\s*(\d{1,3})\s*[–-]\s*(\d{1,3})/.exec(text);
+    if (skin) skill = "剥皮 " + skin[1] + "–" + skin[2];
+  }
+  const count =
+    (s.items?.length || 0) +
+    (s.products || []).filter((p) => p.id !== item.id).length +
+    (s.plans?.length || 0);
+  return { where, skill, count, tags: statusTags(s.note || "") };
+}
+const LONG_NOTE = 36;
+
+function SourceIcon({ type }: { type: string }) {
   return (
-    <article className="source-block">
-      <h3>
-        <span className={"source-icon " + s.type}>
-          {s.type === "craft" ? (
-            <Hammer size={18} />
-          ) : s.type === "quest" ? (
-            <ScrollText size={18} />
-          ) : s.type === "drop" ? (
-            <Swords size={18} />
-          ) : (
-            <Package size={18} />
-          )}
-        </span>
-        <LinkedText
-          text={s.title}
-          refs={item.references}
-        />
-      </h3>
-      <p>
-        <LinkedText
-          text={s.text}
-          refs={item.references}
-        />
-      </p>
-      {!!s.plans?.length && (
-        <div className="reference-list">
-          <h4>学习图纸</h4>
-          {s.plans.map((r) => (
-            <div key={r.id}>
-              <ItemLink item={r} />
-            </div>
-          ))}
-        </div>
+    <span className={"source-icon " + type}>
+      {type === "craft" ? (
+        <Hammer size={14} />
+      ) : type === "quest" ? (
+        <ScrollText size={14} />
+      ) : type === "drop" ? (
+        <Swords size={14} />
+      ) : (
+        <Package size={14} />
       )}
-      {!!s.items?.length && (
-        <div className="reference-list">
-          <h4>
-            {s.type === "craft" || s.type === "learn"
-              ? "制作材料"
-              : s.type === "open" ? "来源容器"
-              : s.type === "quest"
-                ? "任务及关联环节所需物品"
-                : "关联物品"}
-          </h4>
-          {s.items.map((r, j) => (
-            <div key={r.id + "-" + j}>
-              <ItemLink item={r} />
-              {(s.type !== "open" || r.count !== undefined) && <span className="amount">
-                × {r.count || 1}
-              </span>}
-            </div>
-          ))}
-        </div>
-      )}
-      {!!products.length && (
-        <div className="reference-list">
-          <h4>
-            {s.type === "learn"
-              ? "可制作物品"
-              : s.type === "contains" ? "可开出物品"
-              : s.type === "craft" ? "其他产出" : "其他奖励物品（含可选）"}
-          </h4>
-          {products.map((r, j) => (
-            <div key={r.id + "-" + j}>
-              <ItemLink item={r} />
-              {(s.type !== "contains" || r.count !== undefined) && <span className="amount">
-                × {r.count || 1}
-              </span>}
-            </div>
-          ))}
-        </div>
-      )}
-      {s.note && (
-        <div className="source-note">
-          <LinkedText
-            text={s.note}
-            refs={item.references}
-          />
-        </div>
-      )}
-      {s.sourceUrl && (
-        <a
-          className="source-original"
-          href={s.sourceUrl}
-          target="_blank"
-          rel="noreferrer"
+    </span>
+  );
+}
+
+// 单条来源：标题整行可操作；链接点击只导航，不切换折叠。
+function SourceEntry({
+  section: s,
+  item,
+  open,
+  onToggle,
+}: {
+  section: Section;
+  item: Item;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const panelId = useId().replace(/:/g, "");
+  const products = (s.products || []).filter((product) => product.id !== item.id);
+  const sum = useMemo(() => summarize(s, item), [s, item]);
+  const onHeadClick = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("a, button")) return;
+    onToggle();
+  };
+  return (
+    <article className={"source-entry" + (open ? " open" : "")}>
+      <div className="source-head" onClick={onHeadClick}>
+        <button
+          type="button"
+          className="collapse-toggle"
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          aria-label={(open ? "收起 " : "展开 ") + s.title}
+          onClick={onToggle}
         >
-          查看原始来源
-          <ExternalLink size={13} />
-        </a>
+          <ChevronRight size={15} className="collapse-arrow" />
+        </button>
+        <SourceIcon type={s.type} />
+        {!s.title.includes(names[s.type] || "") && !s.title.includes("任务拾取") && (
+          <span className="source-type">{names[s.type]}</span>
+        )}
+        <h3 className="source-title">
+          <LinkedText text={s.title} refs={item.references} />
+        </h3>
+        {sum.skill && <span className="source-meta">{sum.skill}</span>}
+        {sum.where && <span className="source-meta source-where"><LinkedText text={sum.where} refs={item.references} /></span>}
+        {sum.count > 0 && <span className="source-count">{sum.count} 项</span>}
+        {sum.tags.map((tag) => (
+          <span className="source-tag" key={tag}>
+            {tag}
+          </span>
+        ))}
+      </div>
+      {open && (
+        <div className="source-body" id={panelId}>
+          {s.text && (
+            <p>
+              <LinkedText text={s.text} refs={item.references} />
+            </p>
+          )}
+          {!!s.plans?.length && (
+            <div className="reference-list">
+              <h4>学习图纸</h4>
+              {s.plans.map((r) => (
+                <div key={r.id}>
+                  <ItemLink item={r} />
+                </div>
+              ))}
+            </div>
+          )}
+          {!!s.items?.length && (
+            <div className="reference-list">
+              <h4>
+                {s.type === "craft" || s.type === "learn"
+                  ? "制作材料"
+                  : s.type === "open" ? "来源容器"
+                  : s.type === "quest"
+                    ? "任务及关联环节所需物品"
+                    : "关联物品"}
+              </h4>
+              {s.items.map((r, j) => (
+                <div key={r.id + "-" + j}>
+                  <ItemLink item={r} />
+                  {(s.type !== "open" || r.count !== undefined) && <span className="amount">
+                    × {r.count || 1}
+                  </span>}
+                </div>
+              ))}
+            </div>
+          )}
+          {!!products.length && (
+            <div className="reference-list">
+              <h4>
+                {s.type === "learn"
+                  ? "可制作物品"
+                  : s.type === "contains" ? "可开出物品"
+                  : s.type === "craft" ? "其他产出" : "其他奖励物品（含可选）"}
+              </h4>
+              {products.map((r, j) => (
+                <div key={r.id + "-" + j}>
+                  <ItemLink item={r} />
+                  {(s.type !== "contains" || r.count !== undefined) && <span className="amount">
+                    × {r.count || 1}
+                  </span>}
+                </div>
+              ))}
+            </div>
+          )}
+          {s.note &&
+            (s.note.length > LONG_NOTE ? (
+              <details className="data-note">
+                <summary>数据说明</summary>
+                <div className="source-note">
+                  <LinkedText text={s.note} refs={item.references} />
+                </div>
+              </details>
+            ) : (
+              <div className="source-note">
+                <LinkedText text={s.note} refs={item.references} />
+              </div>
+            ))}
+          {s.sourceUrl && (
+            <a
+              className="source-original"
+              href={s.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              查看原始来源
+              <ExternalLink size={13} />
+            </a>
+          )}
+        </div>
       )}
     </article>
+  );
+}
+
+// 可折叠模块：标题整行可操作，保留箭头、条目数与明确的展开状态。
+function Module({
+  title,
+  icon,
+  count,
+  open,
+  onToggle,
+  className,
+  children,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  count?: number;
+  open: boolean;
+  onToggle: () => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const panelId = useId().replace(/:/g, "");
+  const onHeadClick = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("a, button")) return;
+    onToggle();
+  };
+  return (
+    <section className={"panel module" + (className ? " " + className : "") + (open ? " open" : "")}>
+      <div className="module-head" onClick={onHeadClick}>
+        <button
+          type="button"
+          className="collapse-toggle"
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          aria-label={(open ? "收起" : "展开") + title}
+          onClick={onToggle}
+        >
+          <ChevronRight size={16} className="collapse-arrow" />
+        </button>
+        <h2>
+          {icon}
+          {title}
+        </h2>
+        {count !== undefined && <span className="count-badge">{count}</span>}
+      </div>
+      {open && (
+        <div className="module-body" id={panelId}>
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// 属性提示框：只调整已有字段的呈现；未识别的字段仍完整显示。
+const TYPE_LABELS = /^(物品类型|装备部位|部位|容器格数|格数)$/;
+const UNIQUE_LABELS = /绑定|唯一/;
+const EFFECT_LABELS = /^(使用|装备|击中时可能|使用效果|装备效果)$/;
+const REQ_LABELS = /需要|所需|限制|要求|学习／制作|使用／安装/;
+const AUX_LABELS = /价格|依据|分类|方式|来源/;
+const STAT_LABELS = /护甲|力量|敏捷|智力|精神|耐力|伤害$|强度$|抗性$|等级$|技能$|回复$|速度$|几率$|命中|爆击|躲闪|招架|格挡|防御/;
+function attrGroup(a: Attr) {
+  if (/^(物品等级|装等)$/.test(a.label)) return "level";
+  if (TYPE_LABELS.test(a.label)) return "type";
+  if (UNIQUE_LABELS.test(a.label)) return "unique";
+  if (EFFECT_LABELS.test(a.label)) return "effect";
+  if (REQ_LABELS.test(a.label)) return "req";
+  if (AUX_LABELS.test(a.label)) return "aux";
+  if (STAT_LABELS.test(a.label)) return "stat";
+  return "other";
+}
+function AttributeTip({ item }: { item: Item }) {
+  const groups = useMemo(() => {
+    const g: Record<string, Attr[]> = { level: [], type: [], unique: [], stat: [], req: [], effect: [], aux: [], other: [] };
+    for (const a of item.attributes) g[attrGroup(a)].push(a);
+    return g;
+  }, [item]);
+  const head = [...groups.type, ...groups.unique];
+  // 图纸提示可能使用成品旧名。仅在明确教授单一产物且整句匹配时关联。
+  const products = item.sections.filter(s => s.type === "learn").flatMap(s => s.products || []);
+  const taught = /^教你学会制作([^。！!，,；;\[\]\n]+)[。！!]?$/.exec(item.description);
+  const descriptionRefs = taught && products.length === 1 &&
+    !item.references.some(ref => ref.name === taught[1])
+    ? [...item.references, { id: products[0].id, name: taught[1] }]
+    : item.references;
+  return (
+    <div className="tip">
+      <div className={"tip-name quality q" + item.qualityId}>
+        {item.name}
+        {groups.level.map((a, i) => (
+          <span className="tip-ilvl" key={i}>
+            {a.label} <LinkedText text={a.value} refs={item.references} />
+          </span>
+        ))}
+      </div>
+      {head.length > 0 && (
+        <div className="tip-line">
+          {head.map((a, i) => (
+            <span key={i}>
+              {i > 0 && " · "}
+              {/格数/.test(a.label) && "格数 "}<LinkedText text={a.value} refs={item.references} />
+            </span>
+          ))}
+        </div>
+      )}
+      {groups.stat.length > 0 && (
+        <div className="tip-stats">
+          {groups.stat.map((a, i) => (
+            <div key={i}>
+              <span className="tip-label">{a.label}</span>
+              <LinkedText text={a.value} refs={item.references} />
+            </div>
+          ))}
+        </div>
+      )}
+      {groups.req.length > 0 && (
+        <div className="tip-req">
+          {groups.req.map((a, i) => (
+            <span key={i}>
+              {i > 0 && " · "}
+              {a.label} <LinkedText text={a.value} refs={item.references} />
+            </span>
+          ))}
+        </div>
+      )}
+      {groups.effect.length > 0 && (
+        <div className="tip-effects">
+          {groups.effect.map((a, i) => (
+            <div key={i}>
+              <span className="tip-label">{a.label}：</span>
+              <LinkedText text={a.value} refs={item.references} />
+            </div>
+          ))}
+        </div>
+      )}
+      {item.description && (
+        <p className="tip-desc">
+          <LinkedText text={item.description} refs={descriptionRefs} />
+        </p>
+      )}
+      {groups.aux.length > 0 && (
+        <div className="tip-aux">
+          {groups.aux.map((a, i) => (
+            <div key={i}>
+              <span className="tip-label">{a.label}</span>
+              <LinkedText text={a.value} refs={item.references} />
+            </div>
+          ))}
+        </div>
+      )}
+      {groups.other.length > 0 && (
+        <dl className="tip-other">
+          {groups.other.map((a, i) => (
+            <div key={i}>
+              <dt>{a.label}</dt>
+              <dd>
+                <LinkedText text={a.value} refs={item.references} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
   );
 }
 // 站点图标：金色边框 + 摊开的典籍与罗盘星芒，原创绘制，风格贴近游戏内物品图标。
@@ -283,7 +579,7 @@ function SuggestionPanel({
       <form className="modal-panel" onSubmit={send}>
         <div className="modal-head">
           <h2>
-            <MessageSquarePlus size={20} />
+            <MessageSquarePlus size={18} />
             提交修改建议 / 资料补充
           </h2>
           <button type="button" className="icon-button" aria-label="关闭" onClick={onClose}>
@@ -369,9 +665,23 @@ export default function Atlas({
     [usageNext, setUsageNext] = useState<number | null>(0),
     [usageWarning, setUsageWarning] = useState(""),
     [recent, setRecent] = useState<Ref[]>([]),
-    [suggest, setSuggest] = useState<{ open: boolean; preset: SuggestPreset }>({ open: false, preset: {} });
+    [suggest, setSuggest] = useState<{ open: boolean; preset: SuggestPreset }>({ open: false, preset: {} }),
+    [modules, setModules] = useState<Record<string, boolean>>(MODULE_DEFAULTS),
+    // 条目展开状态按物品 ID 保存：切换物品即重置，模块偏好继续生效。
+    [entryState, setEntryState] = useState<{ id: string; map: Record<string, boolean> }>({ id: "", map: {} });
   const input = useRef<HTMLInputElement>(null);
   const openSuggest = (preset: SuggestPreset = {}) => setSuggest({ open: true, preset });
+  useEffect(() => {
+    setModules(loadModules());
+  }, []);
+  const toggleModule = (key: string) =>
+    setModules((current) => {
+      const next = { ...current, [key]: !current[key] };
+      try {
+        localStorage.setItem(MODULE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   useEffect(() => {
     try {
       setRecent(JSON.parse(localStorage.getItem("atlas-recent") || "[]"));
@@ -459,8 +769,31 @@ export default function Atlas({
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [mode]);
-  const acquisitionSections = (item?.sections || []).filter((section) => !["learn", "usage", "contains"].includes(section.type));
-  const purposeSections = (item?.sections || []).filter((section) => ["learn", "usage", "contains"].includes(section.type));
+  const keys = useMemo(() => sectionKeys(item?.sections || []), [item]);
+  const acquisitionSections = useMemo(
+    () => (item?.sections || []).filter((section) => !["learn", "usage", "contains"].includes(section.type)),
+    [item],
+  );
+  const purposeSections = useMemo(
+    () => (item?.sections || []).filter((section) => ["learn", "usage", "contains"].includes(section.type)),
+    [item],
+  );
+  const shownSources = useMemo(
+    () => acquisitionSections.filter((section) => tab === "all" || section.type === tab),
+    [acquisitionSections, tab],
+  );
+  const entryMap = entryState.id === item?.id ? entryState.map : {};
+  // 多来源时首条展开，其余收起；只有一条则展开。用户手动切换过的条目按稳定标识记住。
+  const isEntryOpen = (s: Section, index: number, list: Section[]) => {
+    const key = keys.get(s) || s.title;
+    return key in entryMap ? entryMap[key] : list.length === 1 || index === 0;
+  };
+  const setEntries = (list: Section[], value: boolean) => {
+    if (!item) return;
+    const next = { ...entryMap };
+    for (const s of list) next[keys.get(s) || s.title] = value;
+    setEntryState({ id: item.id, map: next });
+  };
   const visible = useMemo(
     () =>
       rows.filter(
@@ -615,12 +948,12 @@ export default function Atlas({
                     从成品到材料，让每一次点击都有答案。
                   </p>
                   <form className="search-box" onSubmit={submit}>
-                    <Search size={23} />
+                    <Search size={21} />
                     <input
                       ref={input}
                       value={q}
                       onChange={(e) => setQ(e.target.value)}
-                      placeholder="输入物品名称、部分名称或物品 ID"
+                      placeholder="输入名称、关键词或物品 ID"
                       aria-label="搜索物品"
                     />
                     <kbd>/</kbd>
@@ -838,18 +1171,13 @@ export default function Atlas({
               <div className="detail-title">
                 <div>
                   <div className="eyebrow">
-                    ITEM #{item.id}{" "}
+                    <span /> ITEM #{item.id}
                     <span className="edition">{item.region}</span>
                   </div>
                   <h1 className={"quality q" + item.qualityId}>{item.name}</h1>
-                  <div className="detail-sub">
-                    <span>{item.quality}</span>
-                    <span>{item.category}</span>
-                    {item.level && <span>物品等级 {item.level}</span>}
-                    <span>{item.status}</span>
-                  </div>
                 </div>
                 <div className="detail-actions">
+                  <span className="status-chip">{item.status}</span>
                   <button
                     className="secondary-button"
                     onClick={() => openSuggest({ itemId: item.id, itemName: item.name })}
@@ -861,54 +1189,80 @@ export default function Atlas({
               </div>
               <div className="detail-grid">
                 <div>
-                  <section className="panel attributes-panel">
-                    <h2>
-                      <Layers size={20} />
-                      物品属性
-                    </h2>
-                    {item.description && (
-                      <p>
-                        <LinkedText
-                          text={item.description}
-                          refs={item.references}
-                        />
-                      </p>
-                    )}
-                    <dl className="attribute-list">
-                      {item.attributes.map((a, i) => (
-                        <div key={i}>
-                          <dt>{a.label}</dt>
-                          <dd>
-                            <LinkedText
-                              text={a.value}
-                              refs={item.references}
-                            />
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                    {!item.attributes.length && (
+                  <Module
+                    title="物品属性"
+                    icon={<Layers size={17} />}
+                    count={item.attributes.length}
+                    open={!!modules.attributes}
+                    onToggle={() => toggleModule("attributes")}
+                    className="attributes-panel"
+                  >
+                    {item.attributes.length || item.description ? (
+                      <AttributeTip item={item} />
+                    ) : (
                       <p className="subtle">属性资料待补充。</p>
                     )}
-                  </section>
-                  <section className="panel acquisition">
-                    <div className="section-top">
-                      <h2><CornerDownRight size={20} />获取来源</h2>
-                      <span className="count-badge">{acquisitionSections.length}</span>
-                    </div>
-                    {acquisitionSections.length > 0 ? <>
-                      <div className="detail-tabs">
-                        {[["all", "全部"], ["gather", "采集 / 钓鱼"], ["craft", "制作"], ["quest", "任务"], ["drop", "掉落"], ["open", "开启容器"], ["world", "探索 / 物件"], ["vendor", "购买 / 兑换"]]
-                          .filter(([value]) => value === "all" || acquisitionSections.some((section) => section.type === value))
-                          .map(([value, label]) => <button key={value} onClick={() => setTab(value)} className={tab === value ? "selected" : ""}>{label}</button>)}
+                  </Module>
+                  <Module
+                    title="获取来源"
+                    icon={<CornerDownRight size={17} />}
+                    count={acquisitionSections.length}
+                    open={!!modules.acquisition}
+                    onToggle={() => toggleModule("acquisition")}
+                    className="acquisition"
+                  >
+                    {acquisitionSections.length > 0 ? (
+                      <>
+                        <div className="detail-tabs">
+                          {[["all", "全部"], ["gather", "采集 / 钓鱼"], ["craft", "制作"], ["quest", "任务"], ["drop", "掉落"], ["open", "开启容器"], ["world", "探索 / 物件"], ["vendor", "购买 / 兑换"]]
+                            .filter(([value]) => value === "all" || acquisitionSections.some((section) => section.type === value))
+                            .map(([value, label]) => <button key={value} onClick={() => setTab(value)} className={tab === value ? "selected" : ""}>{label}</button>)}
+                        </div>
+                        {shownSources.length > 1 && (
+                          <div className="entry-toolbar">
+                            <span className="toolbar-count">当前显示 {shownSources.length} 条</span>
+                            <button type="button" className="toolbar-button" onClick={() => setEntries(shownSources, true)}>全部展开</button>
+                            <button type="button" className="toolbar-button" onClick={() => setEntries(shownSources, false)}>全部收起</button>
+                          </div>
+                        )}
+                        {shownSources.map((section, index) => (
+                          <SourceEntry
+                            key={keys.get(section) || section.title}
+                            section={section}
+                            item={item}
+                            open={isEntryOpen(section, index, shownSources)}
+                            onToggle={() => setEntries([section], !isEntryOpen(section, index, shownSources))}
+                          />
+                        ))}
+                      </>
+                    ) : (
+                      <p className="subtle">获取来源待补充。</p>
+                    )}
+                  </Module>
+                  <Module
+                    title="用途"
+                    icon={<Link2 size={17} />}
+                    count={purposeSections.length || undefined}
+                    open={!!modules.purposes}
+                    onToggle={() => toggleModule("purposes")}
+                    className="purposes"
+                  >
+                    {purposeSections.length > 1 && (
+                      <div className="entry-toolbar">
+                        <span className="toolbar-count">共 {purposeSections.length} 条</span>
+                        <button type="button" className="toolbar-button" onClick={() => setEntries(purposeSections, true)}>全部展开</button>
+                        <button type="button" className="toolbar-button" onClick={() => setEntries(purposeSections, false)}>全部收起</button>
                       </div>
-                      {acquisitionSections.filter((section) => tab === "all" || section.type === tab)
-                        .map((section, index) => <ItemSourceBlock key={index} section={section} item={item} />)}
-                    </> : <p className="subtle">获取来源待补充。</p>}
-                  </section>
-                  <section className="panel purposes">
-                    <h2><Link2 size={20} />用途</h2>
-                    {purposeSections.map((section, index) => <ItemSourceBlock key={index} section={section} item={item} />)}
+                    )}
+                    {purposeSections.map((section, index) => (
+                      <SourceEntry
+                        key={keys.get(section) || section.title}
+                        section={section}
+                        item={item}
+                        open={isEntryOpen(section, index, purposeSections)}
+                        onToggle={() => setEntries([section], !isEntryOpen(section, index, purposeSections))}
+                      />
+                    ))}
                     <div className={"reverse-usage" + (purposeSections.length ? " separated" : "")}>
                       <div className="section-top">
                         <h3>用于制作</h3>
@@ -922,14 +1276,16 @@ export default function Atlas({
                         </div> : <p className="subtle">当前资料未列出使用这件物品的配方。</p>}
                       {usageWarning && <p className="warning">{usageWarning}</p>}
                     </div>
-                  </section>
+                  </Module>
                 </div>
                 <aside className="detail-aside">
-                  <section className="panel provenance">
-                    <h2>
-                      <ShieldCheck size={19} />
-                      资料依据
-                    </h2>
+                  <Module
+                    title="资料依据"
+                    icon={<ShieldCheck size={17} />}
+                    open={!!modules.provenance}
+                    onToggle={() => toggleModule("provenance")}
+                    className="provenance"
+                  >
                     <div className="provenance-row">
                       <span>适用范围</span>
                       <strong>{item.region}</strong>
@@ -955,9 +1311,14 @@ export default function Atlas({
                       <RefreshCw size={15} />
                       重新读取来源
                     </button>
-                  </section>
-                  <section className="panel">
-                    <h2>来源链接</h2>
+                  </Module>
+                  <Module
+                    title="来源链接"
+                    icon={<ExternalLink size={17} />}
+                    count={item.sources.length}
+                    open={!!modules.sources}
+                    onToggle={() => toggleModule("sources")}
+                  >
                     {item.sources.map((s, i) => (
                       <div className="source-citation" key={i}>
                         {s.url ? (
@@ -973,7 +1334,7 @@ export default function Atlas({
                         </p>
                       </div>
                     ))}
-                  </section>
+                  </Module>
                   {item.warnings.map((w, i) => (
                     <p className="warning" key={i}>
                       {w}
