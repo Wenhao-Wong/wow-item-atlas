@@ -367,116 +367,94 @@ function Module({
   );
 }
 
-// 属性提示框：只调整已有字段的呈现；未识别的字段仍完整显示。
-const TYPE_LABELS = /^(物品类型|装备部位|部位|容器格数|格数)$/;
-const UNIQUE_LABELS = /绑定|唯一/;
-const EFFECT_LABELS = /^(使用|装备|击中时可能|使用效果|装备效果)$/;
-const REQ_LABELS = /需要|所需|限制|要求|学习／制作|使用／安装/;
-const AUX_LABELS = /价格|依据|分类|方式|来源/;
-const STAT_LABELS = /护甲|力量|敏捷|智力|精神|耐力|伤害$|强度$|抗性$|等级$|技能$|回复$|速度$|几率$|命中|爆击|躲闪|招架|格挡|防御/;
-function attrGroup(a: Attr) {
-  if (/^(物品等级|装等)$/.test(a.label)) return "level";
-  if (TYPE_LABELS.test(a.label)) return "type";
-  if (UNIQUE_LABELS.test(a.label)) return "unique";
-  if (EFFECT_LABELS.test(a.label)) return "effect";
-  if (REQ_LABELS.test(a.label)) return "req";
-  if (AUX_LABELS.test(a.label)) return "aux";
-  if (STAT_LABELS.test(a.label)) return "stat";
-  return "other";
+// 按提示框顺序排版。仅转换有明确含义的数值，不根据等级猜算百分比。
+function equipLine({ label, value }: Attr) {
+  if (!/^\+?\d+$/.test(value)) return;
+  const n = value.replace(/^\+/, "");
+  if (label === "法术强度") return "提高法术和魔法效果所造成的伤害和治疗效果，最多" + n + "点。";
+  if (label === "治疗强度") return "使所有法术和魔法效果造成的治疗效果提高最多" + n + "点。";
+  if (label === "法术伤害") return "使所有法术和魔法效果造成的伤害提高最多" + n + "点。";
+  if (/^(火焰|暗影|自然|奥术|冰霜|神圣)伤害$/.test(label))
+    return "提高" + label.slice(0, -2) + "法术和效果所造成的伤害，最多" + n + "点。";
+  if (label === "每5秒法力回复") return "每5秒回复" + n + "点法力值。";
+  if (/^(躲闪|招架|格挡|防御|命中|爆击|暴击|急速|精准|法术命中|法术爆击)等级$/.test(label))
+    return "使你的" + label + "提高" + n + "。";
+  if (/攻击强度$|技能$/.test(label)) return "使你的" + label + "提高" + n + "点。";
 }
-function AttributeTip({ item }: { item: Item }) {
-  const groups = useMemo(() => {
-    const g: Record<string, Attr[]> = { level: [], type: [], unique: [], stat: [], req: [], effect: [], aux: [], other: [] };
-    for (const a of item.attributes) g[attrGroup(a)].push(a);
-    return g;
-  }, [item]);
-  const head = [...groups.type, ...groups.unique];
-  // 图纸提示可能使用成品旧名。仅在明确教授单一产物且整句匹配时关联。
+
+function TipItem({ item, preview = false }: { item: Item; preview?: boolean }) {
+  const attrs = item.attributes;
+  const slot = attrs.find(a => /^(装备部位|部位)$/.test(a.label));
+  const kind = attrs.find(a => a.label === "物品类型");
+  const learn = item.sections.find(s => s.type === "learn");
+  const skill = learn?.text.match(/^需要([^；\n\d]+?)\s*(\d+)/);
   const products = item.sections.filter(s => s.type === "learn").flatMap(s => s.products || []);
   const taught = /^教你学会制作([^。！!，,；;\[\]\n]+)[。！!]?$/.exec(item.description);
-  const descriptionRefs = taught && products.length === 1 &&
-    !item.references.some(ref => ref.name === taught[1])
-    ? [...item.references, { id: products[0].id, name: taught[1] }]
-    : item.references;
-  return (
-    <div className="tip">
-      <div className={"tip-name quality q" + item.qualityId}>
-        {item.name}
-        {groups.level.map((a, i) => (
-          <span className="tip-ilvl" key={i}>
-            {a.label} <LinkedText text={a.value} refs={item.references} />
-          </span>
-        ))}
-      </div>
-      {head.length > 0 && (
-        <div className="tip-line">
-          {head.map((a, i) => (
-            <span key={i}>
-              {i > 0 && " · "}
-              {/格数/.test(a.label) && "格数 "}<LinkedText text={a.value} refs={item.references} />
-            </span>
-          ))}
-        </div>
-      )}
-      {groups.stat.length > 0 && (
-        <div className="tip-stats">
-          {groups.stat.map((a, i) => (
-            <div key={i}>
-              <span className="tip-label">{a.label}</span>
-              <LinkedText text={a.value} refs={item.references} />
-            </div>
-          ))}
-        </div>
-      )}
-      {groups.req.length > 0 && (
-        <div className="tip-req">
-          {groups.req.map((a, i) => (
-            <span key={i}>
-              {i > 0 && " · "}
-              {a.label} <LinkedText text={a.value} refs={item.references} />
-            </span>
-          ))}
-        </div>
-      )}
-      {groups.effect.length > 0 && (
-        <div className="tip-effects">
-          {groups.effect.map((a, i) => (
-            <div key={i}>
-              <span className="tip-label">{a.label}：</span>
-              <LinkedText text={a.value} refs={item.references} />
-            </div>
-          ))}
-        </div>
-      )}
-      {item.description && (
-        <p className="tip-desc">
-          <LinkedText text={item.description} refs={descriptionRefs} />
-        </p>
-      )}
-      {groups.aux.length > 0 && (
-        <div className="tip-aux">
-          {groups.aux.map((a, i) => (
-            <div key={i}>
-              <span className="tip-label">{a.label}</span>
-              <LinkedText text={a.value} refs={item.references} />
-            </div>
-          ))}
-        </div>
-      )}
-      {groups.other.length > 0 && (
-        <dl className="tip-other">
-          {groups.other.map((a, i) => (
-            <div key={i}>
-              <dt>{a.label}</dt>
-              <dd>
-                <LinkedText text={a.value} refs={item.references} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
+  const refs = taught && products.length === 1 && !item.references.some(r => r.name === taught[1])
+    ? [...item.references, { id: products[0].id, name: taught[1] }] : item.references;
+  const linked = (text: string) => <LinkedText text={text} refs={refs} />;
+  const basic = [], effects = [], requirements = [], level = [], price = [];
+  for (const a of attrs) {
+    const {label, value} = a;
+    if (a === slot || a === kind || /绑定|唯一|依据/.test(label)) continue;
+    const effect = equipLine(a);
+    if (effect) effects.push("装备：" + effect);
+    else if (/^(装备|使用|击中时可能|使用效果|装备效果)$/.test(label))
+      effects.push(value.startsWith(label + "：") ? value : label.replace(/效果$/, "") + "：" + value);
+    else if (/^(物品等级|装等)$/.test(label)) level.push("物品等级 " + value);
+    else if (/需要|所需|限制|要求|学习／制作|使用／安装/.test(label)) requirements.push(label + " " + value);
+    else if (/^(卖店价格|售价)$/.test(label)) price.push(value);
+    else if (label === "护甲" && /^\d+$/.test(value)) basic.unshift(value + "点护甲");
+    else if (/^(力量|敏捷|智力|耐力|精神|额外护甲)$|抗性$/.test(label)) basic.push(value + " " + label);
+    else if (label === "武器伤害") basic.unshift(value.replace(" · 速度", " 点伤害　速度").replace(" · 每秒伤害 ", "\n（每秒伤害 ") + (value.includes(" · 每秒伤害 ") ? "）" : ""));
+    else basic.push(label + " " + value);
+  }
+  if (skill && !requirements.some(t => t.includes(skill[1]))) requirements.push("需要" + skill[1] + " (" + skill[2] + ")");
+  const teaches = learn && /^教你|^使你学会/.test(item.description);
+  if (teaches && !effects.some(t => t.includes(item.description))) effects.push("使用：" + item.description);
+  const lines = (rows: string[], cls?: string) => rows.map((text,i) => <div key={i} className={cls}>{linked(text)}</div>);
+  return <div className="tip-item">
+    <div className="tip-pair">
+      <span className={"quality q" + item.qualityId}>{preview ? <ItemLink item={item} /> : item.name}</span>
+      <span className="tip-id">ID: {item.id}</span>
     </div>
-  );
+    {lines(attrs.filter(a => /绑定|唯一/.test(a.label)).map(a => a.value))}
+    {slot ? <div className="tip-pair"><span>{linked(slot.value)}</span><span>{linked(kind?.value || "")}</span></div>
+      : kind && !learn && <div>{linked(kind.value)}</div>}
+    {lines(basic)}
+    {lines(requirements)}
+    {!learn && lines(level)}
+    {lines(effects, "tip-effect")}
+    {item.description && !teaches && <div className="tip-desc">{linked(item.description)}</div>}
+    {price.map((v,i) => <div key={i}>{/^\d+[金银铜]/.test(v) ? <>售价：{v.split(/(\d+[金银铜])/).map((part,j) =>
+      /^\d+[金银铜]$/.test(part) ? <span className="tip-money" key={j}>{part.slice(0,-1)}<span className="tip-coin" data-unit={part.slice(-1)}>{part.slice(-1)}</span></span> : part)}</> : linked(v)}</div>)}
+  </div>;
+}
+
+function AttributeTip({ item }: { item: Item }) {
+  const products = item.sections.filter(s => s.type === "learn").flatMap(s => s.products || []);
+  const id = products.length === 1 && products[0].id !== item.id ? products[0].id : undefined;
+  const [product, setProduct] = useState<Item | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+    requestApi("/api/items/" + id, { signal: controller.signal })
+      .then(data => { if (data.id === id && Array.isArray(data.attributes)) setProduct(data); })
+      .catch(() => { /* 主物品仍可查询，成品链接保留在用途区。 */ });
+    return () => controller.abort();
+  }, [id]);
+  const preview = id && product?.id === id ? product : null;
+  return <>
+    <div className="tip">
+      <TipItem item={item} />
+      {preview && <TipItem item={preview} preview />}
+    </div>
+    {[item, ...(preview ? [preview] : [])].map(entry =>
+      entry.attributes.filter(a => /依据/.test(a.label) || (entry === item && products.length && /^(物品等级|装等|物品类型)$/.test(a.label)))
+        .map((a,i) => <span className="tip-foot" key={entry.id + "-" + i}>
+          {entry === preview && "成品"}{a.label}：<LinkedText text={a.value} refs={entry.references} />
+        </span>))}
+  </>;
 }
 // 站点图标：金色边框 + 摊开的典籍与罗盘星芒，原创绘制，风格贴近游戏内物品图标。
 function BrandIcon({ size = 40 }: { size?: number }) {
