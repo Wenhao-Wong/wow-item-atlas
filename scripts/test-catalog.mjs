@@ -213,3 +213,14 @@ test("raid bonuses suppress only matching fallback stats", async () => {
     {label:"对亡灵法术伤害",value:"+9"}, {label:"每5秒法力回复",value:"+3"},
   ]);
 });
+
+test("summoned hammer links use the spell wording and point back to the signet", async () => {
+  const summon = await loadItem("8703", async () => ({
+    title: "测试饰品", metadata: { use_kind: "使用", use: "召唤锻造锤。" },
+  }));
+  assert.ok(summon.references.some(r => r.name === "锻造锤" && r.id === "8708"));
+  const hammer = await loadItem("8708", async () => ({ title: "测试锤", metadata: {} }));
+  assert.ok(hammer.references.some(r => r.name === "技艺徽记" && r.id === "8703"));
+  assert.ok(hammer.sections.some(s => s.text.includes("技艺徽记")));
+  assert.ok(!hammer.sections.some(s => s.type === "unknown"));
+});
