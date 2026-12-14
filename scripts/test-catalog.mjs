@@ -144,3 +144,72 @@ test("both upstream hammer names link the canonical tool in recipe text", async 
     assert.match(item.sections.find((s) => s.type === "craft").text, /工具：铁匠之锤/);
   }
 });
+
+async function tooltip(equipment, extra = {}) {
+  const result = await loadItem("1", async () => ({
+    ...record, metadata: { item_kind: "装备", equipment, ...extra },
+  }));
+  validateItem(result);
+  return result.attributes.filter(a => a.label !== "物品类型");
+}
+
+test("tooltip preserves original decimals and independent stats without inferring rates", async () => {
+  const attrs = await tooltip({
+    stats: [{ stat: "爆击等级", value: 20 }, { stat: "耐力", value: 3 }, { stat: "力量", value: 5 }],
+    stat_lines: ["+3 耐力", "装备：使你造成爆击的几率提高1.0%。"],
+    stats_source: "测试来源",
+  });
+  assert.deepEqual(attrs, [
+    { label: "属性原文", value: "+3 耐力" },
+    { label: "装备", value: "使你造成爆击的几率提高1.0%。" },
+    { label: "力量", value: "+5" },
+    { label: "属性依据", value: "测试来源" },
+  ]);
+  assert.deepEqual(await tooltip({ stats: [{ stat: "爆击等级", value: 20 }], stat_lines: ["", null] }),
+    [{ label: "爆击等级", value: "+20" }]);
+});
+
+test("combined lines replace only the covered stats and keep independent effects", async () => {
+  const text = "使所有法术和魔法效果造成的治疗效果提高最多9点，伤害提高最多3点。";
+  const attrs = await tooltip({
+    stats: [{stat:"治疗强度",value:9},{stat:"法术伤害",value:3},{stat:"火焰抗性",value:2}],
+    stat_lines: ["+2 所有抗性", "装备：" + text, "装备：" + text],
+  }, {
+    effects: [{kind:"装备",text}, {kind:"装备",text:"独立效果"}, {kind:"击中时可能",text:"触发效果"}],
+    use_kind: "使用", use: "使用：测试效果",
+  });
+  assert.deepEqual(attrs, [
+    {label:"属性原文",value:"+2 所有抗性"}, {label:"装备",value:text},
+    {label:"装备",value:"独立效果"}, {label:"击中时可能",value:"触发效果"},
+    {label:"使用",value:"测试效果"},
+  ]);
+});
+
+test("a conditional bonus never hides a permanent rating or changes a penalty", async () => {
+  const attrs = await tooltip({
+    stats: [{stat:"爆击等级",value:4},{stat:"招架等级",value:-3}],
+    stat_lines: ["使用：爆击等级提高10。", "装备：使你招架攻击的几率降低1.0%。"],
+  }, { effects: [{kind:"使用",text:"爆击等级提高10"}] });
+  assert.deepEqual(attrs, [
+    {label:"使用",value:"爆击等级提高10。"},
+    {label:"装备",value:"使你招架攻击的几率降低1.0%。"},
+    {label:"爆击等级",value:"+4"},
+  ]);
+});
+
+test("raid bonuses suppress only matching fallback stats", async () => {
+  const stat_lines = [
+    "装备：使法术和魔法效果对恶魔造成的伤害提高最多12点。",
+    "装备：每5秒恢复7生命值。",
+    "装备：使你的攻击速度和施法速度提高2.0%。",
+  ];
+  const attrs = await tooltip({ stat_lines, stats: [
+    {stat:"对恶魔法术伤害",value:12}, {stat:"对亡灵法术伤害",value:9},
+    {stat:"急速等级",value:20}, {stat:"每5秒生命回复",value:7},
+    {stat:"每5秒法力回复",value:3},
+  ] });
+  assert.deepEqual(attrs, [
+    ...stat_lines.map(s => ({label:"装备",value:s.slice(3)})),
+    {label:"对亡灵法术伤害",value:"+9"}, {label:"每5秒法力回复",value:"+3"},
+  ]);
+});

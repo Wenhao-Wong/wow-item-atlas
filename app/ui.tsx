@@ -25,7 +25,6 @@ import type { Item, Ref } from "@/lib/types";
 import { siteHref, pageSearch, requestApi, submitSuggestion } from "@/lib/client-runtime";
 
 type Section = Item["sections"][number];
-type Attr = Item["attributes"][number];
 
 // Keep item navigation independent of client-side RSC prefetching so links
 // work consistently in the deployed Worker and with browser back/forward.
@@ -367,21 +366,6 @@ function Module({
   );
 }
 
-// 按提示框顺序排版。仅转换有明确含义的数值，不根据等级猜算百分比。
-function equipLine({ label, value }: Attr) {
-  if (!/^\+?\d+$/.test(value)) return;
-  const n = value.replace(/^\+/, "");
-  if (label === "法术强度") return "提高法术和魔法效果所造成的伤害和治疗效果，最多" + n + "点。";
-  if (label === "治疗强度") return "使所有法术和魔法效果造成的治疗效果提高最多" + n + "点。";
-  if (label === "法术伤害") return "使所有法术和魔法效果造成的伤害提高最多" + n + "点。";
-  if (/^(火焰|暗影|自然|奥术|冰霜|神圣)伤害$/.test(label))
-    return "提高" + label.slice(0, -2) + "法术和效果所造成的伤害，最多" + n + "点。";
-  if (label === "每5秒法力回复") return "每5秒回复" + n + "点法力值。";
-  if (/^(躲闪|招架|格挡|防御|命中|爆击|暴击|急速|精准|法术命中|法术爆击)等级$/.test(label))
-    return "使你的" + label + "提高" + n + "。";
-  if (/攻击强度$|技能$/.test(label)) return "使你的" + label + "提高" + n + "点。";
-}
-
 function TipItem({ item, preview = false }: { item: Item; preview?: boolean }) {
   const attrs = item.attributes;
   const slot = attrs.find(a => /^(装备部位|部位)$/.test(a.label));
@@ -397,10 +381,11 @@ function TipItem({ item, preview = false }: { item: Item; preview?: boolean }) {
   for (const a of attrs) {
     const {label, value} = a;
     if (a === slot || a === kind || /绑定|唯一|依据/.test(label)) continue;
-    const effect = equipLine(a);
-    if (effect) effects.push("装备：" + effect);
-    else if (/^(装备|使用|击中时可能|使用效果|装备效果)$/.test(label))
-      effects.push(value.startsWith(label + "：") ? value : label.replace(/效果$/, "") + "：" + value);
+    if (label === "属性原文") basic.push(value);
+    else if (/^(装备|使用|击中时可能|使用效果|装备效果)$/.test(label)) {
+      const prefix = label.replace(/效果$/, "");
+      effects.push(/^(装备|使用|击中时可能)[：:]/.test(value) ? value : prefix + "：" + value);
+    }
     else if (/^(物品等级|装等)$/.test(label)) level.push("物品等级 " + value);
     else if (/需要|所需|限制|要求|学习／制作|使用／安装/.test(label)) requirements.push(label + " " + value);
     else if (/^(卖店价格|售价)$/.test(label)) price.push(value);
