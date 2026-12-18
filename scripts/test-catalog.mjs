@@ -224,3 +224,17 @@ test("summoned hammer links use the spell wording and point back to the signet",
   assert.ok(hammer.sections.some(s => s.text.includes("技艺徽记")));
   assert.ok(!hammer.sections.some(s => s.type === "unknown"));
 });
+
+test("Soulsplatter fills the missing bonus without duplicating later source updates", async () => {
+  for (const supplied of [false, true]) {
+    const item = await loadItem("271804", async () => ({
+      title: "灵魂飞溅者",
+      metadata: { equipment: { stat_lines: ["+3 耐力", ...(supplied ? ["装备：法术强度提高50点。"] : [])] } },
+    }));
+    validateItem(item);
+    const values = label => item.attributes.filter(a => a.label === label).map(a => a.value);
+    assert.deepEqual(values("绑定"), ["拾取后绑定"]);
+    assert.deepEqual(values("属性原文"), ["+3 耐力"]);
+    assert.deepEqual(values("装备"), [supplied ? "法术强度提高50点。" : "提高法术和魔法效果所造成的伤害和治疗效果，最多48点。"]);
+  }
+});
