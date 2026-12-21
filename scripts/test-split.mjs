@@ -95,3 +95,23 @@ test("suggestions validate input, fall back to a mail draft and send when a prov
 test("streaming request size limit counts UTF-8 bytes",async()=>{
   await assert.rejects(()=>readJson(new Request("https://example.com",{method:"POST",body:JSON.stringify({text:"字".repeat(100)})}),100),/请求过大/);
 });
+
+test("catalog search handles long UTF-8 names and literal wildcard characters offline", async () => {
+  const db = database();
+  const store = new Store({ DB: db }, offline);
+  const item = { ...fixture(), name: "结构图：" + "测试物品".repeat(5), aliases: ["Example_100%"] };
+  const pkg = bundle([item]);
+  const preview = await store.importCatalog(pkg, "preview", null, importer);
+  await store.importCatalog(pkg, "apply", preview.digest, importer);
+  const prepare = db.prepare;
+  db.prepare = sql => {
+    assert.doesNotMatch(sql, /\bLIKE\b/i);
+    return prepare(sql);
+  };
+  for (const q of [item.name, "测试物品", "EXAMPLE_100%", item.id]) {
+    assert.ok((await store.search(q)).items.some(x => x.id === item.id));
+  }
+  for (const q of ["exampleX100%", "example_1%"]) {
+    assert.ok(!(await store.search(q)).items.some(x => x.id === item.id));
+  }
+});

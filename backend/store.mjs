@@ -21,7 +21,8 @@ export class Store {
     }
   }
   async search(query, page = 1) {
-    const local = await this.db.prepare("SELECT payload FROM catalog_items WHERE search_text LIKE ? OR id=? ORDER BY name LIMIT 100").bind("%" + query.toLowerCase() + "%", query).all();
+    // D1 limits LIKE patterns to 50 bytes. Search literal substrings even for long CJK names.
+    const local = await this.db.prepare("SELECT payload FROM catalog_items WHERE instr(lower(search_text), ?) > 0 OR id=? ORDER BY name LIMIT 100").bind(query.toLowerCase(), query).all();
     const known = new Map(searchable(seed, query).map((i) => [i.id, i]));
     local.results.forEach((r) => { const i = JSON.parse(r.payload); known.set(i.id, i); });
     let results = [], total = known.size, warning = "";
