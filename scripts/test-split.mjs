@@ -115,3 +115,32 @@ test("catalog search handles long UTF-8 names and literal wildcard characters of
     assert.ok(!(await store.search(q)).items.some(x => x.id === item.id));
   }
 });
+test("D1 outages preserve public snapshot reads and never enable writes", async () => {
+  const item = fixture();
+  const store = new Store({DB:{prepare(){throw Error("D1 unavailable")}}},offline,{
+    items:{[item.id]:0}, chunks:[(await import("node:zlib")).gzipSync(JSON.stringify({[item.id]:item})).toString("base64")], names:[item], usage:{"2":[{id:item.id,name:item.name}]},
+  });
+  assert.equal((await store.search(item.name)).items[0].id,item.id);
+  assert.ok((await store.getItem(item.id)).warnings.length);
+  assert.equal((await store.usage("2")).items[0].id,item.id);
+  await assert.rejects(store.importCatalog(bundle(),"preview"), /D1 unavailable/);
+});
+test("search index is reused across reads and refreshed on import", async () => {
+  const db = database();
+  const prepare = db.prepare;
+  let scans = 0;
+  db.prepare = sql => {
+    if (sql.includes("SELECT id,search_text")) scans++;
+    return prepare(sql);
+  };
+  const store = new Store({DB:db},offline);
+  const item = fixture();
+  await store.search(item.name);
+  await new Store({DB:db},offline).search(item.name);
+  assert.equal(scans,1);
+  const pkg = bundle([item]);
+  const preview = await store.importCatalog(pkg,"preview");
+  await store.importCatalog(pkg,"apply",preview.digest,importer);
+  assert.equal((await store.search(item.name)).items[0].id,item.id);
+  assert.equal(scans,2);
+});
