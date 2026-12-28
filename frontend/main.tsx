@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Atlas from "@/app/ui";
 import { apiBase } from "@/lib/client-runtime";
-import { isClaudeAgent } from "@/lib/claude-agents.mjs";
+import { claudeAgent } from "@/lib/claude-agents.mjs";
 import "@/app/globals.css";
 
 function App() {
@@ -20,8 +20,12 @@ function App() {
   </>;
 }
 const root = document.getElementById("root")!;
-if (isClaudeAgent(navigator.userAgent)) {
+if (claudeAgent(navigator.userAgent)) {
   root.textContent = "本站不允许 Claude 自动访问。";
+  // The app never mounts. Send one simple request for the Worker to check and count.
+  if (apiBase()) void fetch(apiBase() + "/api/blocked-page", {
+    method: "HEAD", credentials: "omit", referrerPolicy: "no-referrer", keepalive: true,
+  }).catch(() => {});
 } else {
   createRoot(root).render(<App />);
 }

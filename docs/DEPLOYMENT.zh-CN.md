@@ -12,6 +12,16 @@
 
 GitHub Pages 项目位于子路径，仍会提供静态 HTML 和脚本。项目无法单独设置主机根目录的 `/robots.txt`。规则依据请求自报的 User-Agent，无法识别隐藏标识的访问。普通访客和其他爬虫继续适用原有规则。
 
+### 查看拦截次数
+
+在已登录 Wrangler 的项目目录运行 `npm run stats:claude`，查看北京时间今日、近 7 天（含今日）和累计次数，以及各标识的分项。命令只读远端 D1，不提供公开统计接口。首次部署前只需为计数器执行一次建表命令。
+
+```sh
+npx wrangler d1 execute DB --remote --config backend/wrangler.jsonc --file backend/migrations/0003_claude_blocks.sql
+```
+
+Worker 每次因 Claude 标识拒绝请求时，在后台对当天的对应计数加一。前端拦截时仅发一次不带凭据和来源页的 HEAD 请求，仍由 Worker 核对标识。统计表仅保存日期、标识和次数，不保存 IP、完整 User-Agent、来源页或查询内容。正常访问和读取 `/robots.txt` 不增加计数。未执行脚本、遵守禁止抓取声明而未请求接口、请求未送达或 D1 写入失败时无法计数。统计失败不影响拦截。
+
 ## 后台
 
 1. 使用已验证邮箱的 Cloudflare 账号，执行 `npx wrangler login`。生产只需账号读取、Worker 脚本写入与 D1 权限，不需要 DNS、邮件或付款权限。

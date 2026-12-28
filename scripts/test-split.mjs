@@ -10,6 +10,7 @@ import { validateBundle, semanticItem } from "../lib/recipe-import.mjs";
 export function database() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(readFileSync(new URL("../backend/migrations/0001_split.sql", import.meta.url), "utf8"));
+  sqlite.exec(readFileSync(new URL("../backend/migrations/0003_claude_blocks.sql", import.meta.url), "utf8"));
   const prepare = (sql) => ({
     values: [],
     bind(...values) { this.values = values; return this; },
@@ -63,10 +64,12 @@ test("import rejects duplicate IDs, missing provenance, invalid counts and overs
   const count=fixture();count.sections[0].items[0].count=0;assert.throws(()=>validateBundle(bundle([count])),/数量/);
   const huge=fixture();huge.description="大".repeat(200000);assert.throws(()=>validateBundle(bundle([huge])),/200 KB/);
 });
-test("Claude requests stop before database reads, external lookups or submissions", async () => {
+test("Claude blocks count once by canonical agent without catalog reads or submissions", async () => {
   const origin = "https://example.github.io";
-  let reads = 0;
-  const env = { FRONTEND_URL: origin, get DB() { reads++; throw Error("Unexpected database access"); } };
+  const db = database();
+  const statements = [], pending = [];
+  const env = { FRONTEND_URL: origin, DB: { prepare(sql) { statements.push(sql); return db.prepare(sql); } } };
+  const ctx = { waitUntil(promise) { pending.push(promise); } };
   const agents = [
     "ClaudeBot/1.0",
     "Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +https://anthropic.com)",
@@ -75,16 +78,36 @@ test("Claude requests stop before database reads, external lookups or submission
   ];
   for (const agent of agents) {
     const headers = { Origin: origin, "User-Agent": agent };
-    for (const path of ["/health", "/api/items/search?q=test", "/api/items/123?refresh", "/api/usage/123", "/api/suggest"]) {
-      const method = path === "/api/suggest" ? "POST" : "GET";
-      const response = await handleRequest(new Request("https://api.example" + path, { headers, method }), env);
+    for (const path of ["/health", "/api/items/search?q=test", "/api/items/123?refresh", "/api/usage/123", "/api/suggest", "/api/blocked-page"]) {
+      const method = path === "/api/suggest" ? "POST" : path === "/api/blocked-page" ? "HEAD" : "GET";
+      const response = await handleRequest(new Request("https://api.example" + path, { headers, method }), env, ctx);
       assert.equal(response.status, 403, agent + " " + path);
       assert.equal(response.headers.get("Access-Control-Allow-Origin"), origin);
       assert.equal(response.headers.get("Cache-Control"), "no-store");
       assert.match(response.headers.get("Vary"), /User-Agent/);
     }
   }
-  assert.equal(reads, 0);
+  assert.equal(pending.length, 24);
+  await Promise.all(pending);
+  assert.equal(statements.length, 24);
+  assert.ok(statements.every(sql => /INSERT INTO claude_blocks_daily/.test(sql)));
+  const { results } = await db.prepare("SELECT * FROM claude_blocks_daily").all();
+  assert.deepEqual(Object.fromEntries(results.map(row => [row.agent, row.blocks])), {
+    ClaudeBot: 6, "Claude-User": 6, "Claude-SearchBot": 6, "Claude-Agent": 6,
+  });
+  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  assert.ok(results.every(row => row.day === today));
+});
+test("counter failure still blocks Claude and a page ping alone cannot increment counts", async () => {
+  const env = { FRONTEND_URL: "https://example.github.io", DB: database() };
+  const ping = ua => new Request("https://api.example/api/blocked-page?agent=ClaudeBot", {
+    method: "HEAD", headers: { "User-Agent": ua },
+  });
+  assert.equal((await handleRequest(ping("Mozilla/5.0"), env)).status, 404);
+  assert.equal((await handleRequest(new Request("https://api.example/robots.txt", { headers: { "User-Agent": "ClaudeBot" } }), env)).status, 200);
+  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM claude_blocks_daily").first()).n, 0);
+  const unavailable = { ...env, DB: { prepare() { throw Error("D1 unavailable"); } } };
+  assert.equal((await handleRequest(ping("ClaudeBot"), unavailable)).status, 403);
 });
 test("unrelated agents, lookalike tokens and missing headers retain access", async () => {
   const env = { FRONTEND_URL: "https://example.github.io", DB: database() };

@@ -1,6 +1,6 @@
 import { Store } from "./store.mjs";
 import { requireImporter } from "./auth.mjs";
-import { isClaudeAgent, robotsText } from "../lib/claude-agents.mjs";
+import { claudeAgent, robotsText } from "../lib/claude-agents.mjs";
 
 const SUGGEST_TO = "598449724@qq.com";
 
@@ -61,7 +61,20 @@ export async function submitSuggestion(request, env) {
   }
   return { sent: false, fallback: { to, subject, body } };
 }
-export async function handleRequest(request, env) {
+async function countBlock(env, agent) {
+  try {
+    await env.DB.prepare(`
+      INSERT INTO claude_blocks_daily(day, agent, blocks)
+      VALUES (date('now', '+8 hours'), ?, 1)
+      ON CONFLICT(day, agent) DO UPDATE SET blocks = blocks + 1
+    `).bind(agent).run();
+  } catch {
+    // Missing table or exhausted D1 quota must never disable the block.
+    console.warn("Claude block counter unavailable");
+  }
+}
+
+export async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
   // Crawlers must be able to read their own exclusions on the API host.
   if (url.pathname === "/robots.txt" && ["GET", "HEAD"].includes(request.method)) {
@@ -74,7 +87,11 @@ export async function handleRequest(request, env) {
   try {
     if (!allowedOrigin(request, env)) return Response.json({ error: "此网站来源不被允许" }, { status: 403, headers });
     if (origin) headers["Access-Control-Allow-Origin"] = origin;
-    if (isClaudeAgent(request.headers.get("User-Agent"))) {
+    const agent = claudeAgent(request.headers.get("User-Agent"));
+    if (agent) {
+      const write = countBlock(env, agent);
+      if (ctx) ctx.waitUntil(write);
+      else await write;
       return Response.json({ error: "本站不允许 Claude 自动访问。" }, { status: 403, headers });
     }
     headers["Access-Control-Allow-Methods"] = "GET,POST,OPTIONS";
