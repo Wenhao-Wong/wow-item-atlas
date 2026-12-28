@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Atlas from "@/app/ui";
 import { apiBase } from "@/lib/client-runtime";
+import { isClaudeAgent } from "@/lib/claude-agents.mjs";
 import "@/app/globals.css";
 
 function App() {
@@ -18,4 +19,9 @@ function App() {
     <Atlas key={route} mode={match ? "item" : "home"} id={match?.[1]} />
   </>;
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const root = document.getElementById("root")!;
+if (isClaudeAgent(navigator.userAgent)) {
+  root.textContent = "本站不允许 Claude 自动访问。";
+} else {
+  createRoot(root).render(<App />);
+}

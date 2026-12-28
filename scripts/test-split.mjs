@@ -63,6 +63,50 @@ test("import rejects duplicate IDs, missing provenance, invalid counts and overs
   const count=fixture();count.sections[0].items[0].count=0;assert.throws(()=>validateBundle(bundle([count])),/数量/);
   const huge=fixture();huge.description="大".repeat(200000);assert.throws(()=>validateBundle(bundle([huge])),/200 KB/);
 });
+test("Claude requests stop before database reads, external lookups or submissions", async () => {
+  const origin = "https://example.github.io";
+  let reads = 0;
+  const env = { FRONTEND_URL: origin, get DB() { reads++; throw Error("Unexpected database access"); } };
+  const agents = [
+    "ClaudeBot/1.0",
+    "Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +https://anthropic.com)",
+    "claude-USER",
+    "Mozilla/5.0 (X11; Linux) AppleWebKit/537.36 (compatible; Claude-Agent/1.0) Chrome/154.0",
+  ];
+  for (const agent of agents) {
+    const headers = { Origin: origin, "User-Agent": agent };
+    for (const path of ["/health", "/api/items/search?q=test", "/api/items/123?refresh", "/api/usage/123", "/api/suggest"]) {
+      const method = path === "/api/suggest" ? "POST" : "GET";
+      const response = await handleRequest(new Request("https://api.example" + path, { headers, method }), env);
+      assert.equal(response.status, 403, agent + " " + path);
+      assert.equal(response.headers.get("Access-Control-Allow-Origin"), origin);
+      assert.equal(response.headers.get("Cache-Control"), "no-store");
+      assert.match(response.headers.get("Vary"), /User-Agent/);
+    }
+  }
+  assert.equal(reads, 0);
+});
+test("unrelated agents, lookalike tokens and missing headers retain access", async () => {
+  const env = { FRONTEND_URL: "https://example.github.io", DB: database() };
+  for (const ua of [null, "Mozilla/5.0 Chrome/131", "Googlebot/2.1", "Baiduspider", "GPTBot/1.2",
+    "ChatGPT-User", "Claude", "AnotherClaudeBot", "Claude-User-Guide", "ClaudeBotHelper", "Client (+https://example.com/ClaudeBot)"]) {
+    const headers = ua ? { "User-Agent": ua } : {};
+    const r = await handleRequest(new Request("https://api.example/health", { headers }), env);
+    assert.equal(r.status, 200, String(ua));
+  }
+});
+test("robots.txt is readable by Claude and excludes only Claude agents", async () => {
+  const headers = { "User-Agent": "ClaudeBot" };
+  const get = method => handleRequest(new Request("https://api.example/robots.txt", { method, headers }), {});
+  const response = await get("GET");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("Content-Type"), /^text\/plain/);
+  assert.deepEqual((await response.text()).trim().split("\n\n").sort(),
+    ["ClaudeBot", "Claude-User", "Claude-SearchBot", "Claude-Agent"].map(name => `User-agent: ${name}\nDisallow: /`).sort());
+  const head = await get("HEAD");
+  assert.equal(head.status, 200);
+  assert.equal(head.body, null);
+});
 test("API rejects foreign origins, removes account writes and protects catalogue imports",async()=>{
   const env={ DB:database(), FRONTEND_URL:"https://example.github.io/atlas/", IMPORT_TOKEN:"synthetic-import-secret" };
   const origin={Origin:"https://example.github.io","Content-Type":"application/json"};

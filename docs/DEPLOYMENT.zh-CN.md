@@ -6,6 +6,12 @@
 
 后台使用自己的 Cloudflare Workers + D1，浏览器仅请求该独立后台。旧 Sites 服务不作为代理，不把旧平台域名写入 Pages 的构建配置。后续拍卖行价格可新增后台接口与独立数据表。
 
+## Claude 自动访问限制
+
+前端和 Worker 共用 `lib/claude-agents.mjs`，仅匹配 [Anthropic 公布的抓取标识](https://support.claude.com/en/articles/8896518) 和 [托管浏览器标识](https://support.claude.com/en/articles/18234133)。命中时，前端停止挂载应用，Worker 在查询数据库或调用外部服务之前返回 HTTP 403。Worker 的根路径 `/robots.txt` 保留公开读取，只对这些标识声明禁止抓取。
+
+GitHub Pages 项目位于子路径，仍会提供静态 HTML 和脚本。项目无法单独设置主机根目录的 `/robots.txt`。规则依据请求自报的 User-Agent，无法识别隐藏标识的访问。普通访客和其他爬虫继续适用原有规则。
+
 ## 后台
 
 1. 使用已验证邮箱的 Cloudflare 账号，执行 `npx wrangler login`。生产只需账号读取、Worker 脚本写入与 D1 权限，不需要 DNS、邮件或付款权限。

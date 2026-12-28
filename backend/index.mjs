@@ -1,5 +1,6 @@
 import { Store } from "./store.mjs";
 import { requireImporter } from "./auth.mjs";
+import { isClaudeAgent, robotsText } from "../lib/claude-agents.mjs";
 
 const SUGGEST_TO = "598449724@qq.com";
 
@@ -62,11 +63,20 @@ export async function submitSuggestion(request, env) {
 }
 export async function handleRequest(request, env) {
   const url = new URL(request.url);
+  // Crawlers must be able to read their own exclusions on the API host.
+  if (url.pathname === "/robots.txt" && ["GET", "HEAD"].includes(request.method)) {
+    return new Response(request.method === "HEAD" ? null : robotsText, {
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
   const origin = request.headers.get("Origin");
-  const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", Vary: "Origin" };
+  const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", Vary: "Origin, User-Agent" };
   try {
     if (!allowedOrigin(request, env)) return Response.json({ error: "此网站来源不被允许" }, { status: 403, headers });
     if (origin) headers["Access-Control-Allow-Origin"] = origin;
+    if (isClaudeAgent(request.headers.get("User-Agent"))) {
+      return Response.json({ error: "本站不允许 Claude 自动访问。" }, { status: 403, headers });
+    }
     headers["Access-Control-Allow-Methods"] = "GET,POST,OPTIONS";
     headers["Access-Control-Allow-Headers"] = "Authorization,Content-Type";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
