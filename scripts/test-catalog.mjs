@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadItem, validateItem, searchable } from "../lib/catalog.mjs";
+import { indexItemSets, publishedPiece, withSavedItemSet } from "../lib/saved-item-sets.mjs";
 const record = {
   id: "item:1",
   title: "测试成品",
@@ -152,6 +153,49 @@ async function tooltip(equipment, extra = {}) {
   validateItem(result);
   return result.attributes.filter(a => a.label !== "物品类型");
 }
+
+test("set bonuses keep distinct effects at one threshold and never become equipped stats", async () => {
+  const set = {
+    id: 9, name: "测试套装", pieces_total: 3,
+    pieces: [
+      { item_id: 1, name: "测试成品" }, { item_id: 2, name: "测试护手" },
+      { item_id: 2, name: "测试护手" }, { item_id: 3, name: "未知", hidden: true },
+    ],
+    bonuses: [
+      { pieces: 3, text: "+3 力量。" }, { pieces: 2, text: "+1 耐力。" },
+      { pieces: 2, text: "+2 敏捷。" }, { pieces: 2, text: "+1 耐力。" },
+      { pieces: 4, text: "超出件数" }, { pieces: 1, text: " " },
+    ],
+  };
+  const item = await loadItem("1", async () => ({
+    ...record, metadata: { item_kind: "装备", equipment: { set, stat_lines: ["装备：单件效果。"] } },
+  }));
+  validateItem(item);
+  assert.equal(item.itemSet.total, 3);
+  assert.deepEqual(item.itemSet.pieces.map(p => p.id), ["1", "2"]);
+  assert.deepEqual(item.itemSet.bonuses, [
+    { count: 2, text: "+1 耐力。" }, { count: 2, text: "+2 敏捷。" }, { count: 3, text: "+3 力量。" },
+  ]);
+  assert.ok(item.sources.some(s => s.url === "https://wuxianwow.com/set/9"));
+  assert.equal(item.attributes.filter(a => a.label === "装备").length, 1);
+  assert.ok(!JSON.stringify(item.attributes).includes("耐力"));
+  assert.throws(() => validateItem({ ...item, itemSet: { ...item.itemSet, bonuses: [{ count: 0, text: "错误" }] } }), /套装/);
+});
+
+test("set data augments stored pieces by ID without mutating records or replacing live bonuses", () => {
+  const set = { id: "9", name: "测试套装", pieces: [{ id: "2", name: "测试护手" }], total: 2, bonuses: [] };
+  const index = indexItemSets([{ set, variants: ["3"], checkedAt: "2026-12-30T00:00:00Z" }]);
+  const item = { id: "3", name: "测试护手", sources: [], sections: [{ type: "craft" }] };
+  const result = withSavedItemSet(item, index);
+  assert.equal(result.itemSet, set);
+  assert.equal(result.sections, item.sections);
+  assert.equal(item.sources.length, 0);
+  const live = { ...item, itemSet: { ...set, name: "新套装" } };
+  assert.equal(withSavedItemSet(live, index), live);
+  assert.equal(withSavedItemSet({ ...item, id: "4" }, index).itemSet, undefined);
+  assert.equal(publishedPiece({ id: "2", name: "未公开物品 #2" }, index).name, "测试护手");
+  assert.equal(publishedPiece({ id: "2", name: "保留名称" }, index).name, "保留名称");
+});
 
 test("tooltip preserves original decimals and independent stats without inferring rates", async () => {
   const attrs = await tooltip({

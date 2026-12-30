@@ -1,4 +1,5 @@
 import { loadItem, remoteCall, searchable } from "../lib/catalog.mjs";
+import { publishedPiece, withSavedItemSet } from "../lib/saved-item-sets.mjs";
 import { canonical, validateBundle, semanticItem, itemReferences } from "../lib/recipe-import.mjs";
 import { hash, random } from "./auth.mjs";
 import fallback from "../data/catalog-fallback.json" with { type: "json" };
@@ -52,11 +53,17 @@ export class Store {
     return row ? JSON.parse(row.payload) : seed.find((x) => x.id === id);
   }
   async getItem(id, refresh = false) {
-    const base = await this.publicItem(id);
-    if (base && !refresh) return { ...base, revision: 0, manual: false };
-    try { return await loadItem(id, this.call, vendorLocations); }
-    catch {
-      if (base) return { ...base, warnings: [...base.warnings, "在线来源暂不可用，当前展示已保存资料。"] };
+    const stored = await this.publicItem(id);
+    const base = publishedPiece(stored);
+    // The set list can reveal a piece whose old catalog row was just a placeholder.
+    if (base && base.name === stored.name && !refresh) {
+      return withSavedItemSet({ ...base, revision: 0, manual: false });
+    }
+    try {
+      const live = await loadItem(id, this.call, vendorLocations);
+      return withSavedItemSet(publishedPiece(live));
+    } catch {
+      if (base) return withSavedItemSet({ ...base, warnings: [...base.warnings, "在线来源暂不可用，当前展示已保存资料。"] });
       throw Object.assign(Error("来源暂不可用或尚未收录，可稍后重试。"), { status: 404 });
     }
   }
@@ -78,7 +85,7 @@ export class Store {
       total = data.total ?? data.total_count ?? results.length;
     } catch { warning += "在线来源暂不可用，当前显示已导入资料。"; }
     const merged = new Map(results.map((x) => [x.id, x]));
-    if (page === 1) known.forEach((x) => merged.set(x.id, x));
+    if (page === 1) known.forEach((x) => merged.set(x.id, publishedPiece(x)));
     return { items: [...merged.values()].sort((a,b) => Number(b.name === query) - Number(a.name === query)), total: Math.max(total, merged.size), page, warning };
   }
   async usage(id, offset = 0) {

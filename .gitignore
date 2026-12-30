@@ -62,3 +62,5 @@ yarn-error.log*
 /backend/dist/
 /data/imports/
 /data/catalog-fallback.json
+/data/item-sets.json
+/data/item-sets.json.tmp

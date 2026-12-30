@@ -366,6 +366,25 @@ function Module({
   );
 }
 
+function SetTip({ item }: { item: Item }) {
+  const set = item.itemSet;
+  if (!set) return null;
+  // Crafted variants can use a different ID from the set's default piece.
+  const variant = !set.pieces.some(p => p.id === item.id) &&
+    set.pieces.filter(p => p.name === item.name).length === 1;
+  const pieces = set.pieces.map(p => variant && p.name === item.name ? item : p);
+  const refs = [...item.references, ...pieces];
+  return <div className="tip-set">
+    <div className="tip-set-title">{set.name} <span title="仅预览，未读取角色穿戴">(0/{set.total})</span></div>
+    <div className="tip-set-pieces">
+      {pieces.map(piece => <div key={piece.id}><ItemLink item={piece} /></div>)}
+    </div>
+    {set.bonuses.map(({ count, text }, i) => (
+      <div key={i}>({count}) 套装：<LinkedText text={text} refs={refs} /></div>
+    ))}
+  </div>;
+}
+
 function TipItem({ item, preview = false }: { item: Item; preview?: boolean }) {
   const attrs = item.attributes;
   const slot = attrs.find(a => /^(装备部位|部位)$/.test(a.label));
@@ -410,6 +429,7 @@ function TipItem({ item, preview = false }: { item: Item; preview?: boolean }) {
     {lines(requirements)}
     {!learn && lines(level)}
     {lines(effects, "tip-effect")}
+    <SetTip item={item} />
     {item.description && !teaches && <div className="tip-desc">{linked(item.description)}</div>}
     {price.map((v,i) => <div key={i}>{/^\d+[金银铜]/.test(v) ? <>售价：{v.split(/(\d+[金银铜])/).map((part,j) =>
       /^\d+[金银铜]$/.test(part) ? <span className="tip-money" key={j}>{part.slice(0,-1)}<span className="tip-coin" data-unit={part.slice(-1)}>{part.slice(-1)}</span></span> : part)}</> : linked(v)}</div>)}
@@ -1155,12 +1175,12 @@ export default function Atlas({
                   <Module
                     title="物品属性"
                     icon={<Layers size={17} />}
-                    count={item.attributes.length}
+                    count={item.attributes.length + (item.itemSet?.bonuses.length ?? 0)}
                     open={!!modules.attributes}
                     onToggle={() => toggleModule("attributes")}
                     className="attributes-panel"
                   >
-                    {item.attributes.length || item.description ? (
+                    {item.attributes.length || item.description || item.itemSet ? (
                       <AttributeTip item={item} />
                     ) : (
                       <p className="subtle">属性资料待补充。</p>

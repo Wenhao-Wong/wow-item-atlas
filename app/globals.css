@@ -1051,6 +1051,20 @@ footer {
   text-underline-offset: 2px;
 }
 .tip .item-link:hover { color: #ffe08b; }
+.tip-set {
+  margin: .75em 0 .4em;
+  color: #9d9d9d;
+}
+.tip-set-title { color: #ffd100; }
+.tip-set-title span { white-space: nowrap; }
+.tip-set-pieces { padding-left: 1em; }
+.tip-set-pieces:not(:empty) { margin-bottom: .55em; }
+.tip-set .current-item { color: inherit; }
+.tip-set .item-link { text-decoration-color: #9d9d9d80; }
+.tip-set .item-link:is(:hover, :focus-visible) {
+  color: #ffe08b;
+  text-decoration-color: currentColor;
+}
 .tip-desc { color: #ffd100; }
 .tip-money { white-space: nowrap; }
 .tip-coin {

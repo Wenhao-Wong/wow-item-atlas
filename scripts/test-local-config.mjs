@@ -13,6 +13,7 @@ test("clean checkout creates usable empty data and preserves existing local conf
       '{"d1":"DB","r2":null}',
     );
     await ensureLocalConfig(root);
+    assert.deepEqual(JSON.parse(await readFile(path.join(root, "data/item-sets.json"), "utf8")), {});
     assert.deepEqual(
       JSON.parse(
         await readFile(path.join(root, "data/vendor-locations.json"), "utf8"),

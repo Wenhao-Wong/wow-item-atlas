@@ -9,6 +9,13 @@ export type Item = {
   level: number | null;
   description: string;
   attributes: { label: string; value: string }[];
+  itemSet?: {
+    id: string;
+    name: string;
+    total: number;
+    pieces: Ref[];
+    bonuses: { count: number; text: string }[];
+  };
   sections: {
     type: string;
     sourceKey?: string;

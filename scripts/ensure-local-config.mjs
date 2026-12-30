@@ -23,6 +23,7 @@ export async function ensureLocalConfig(base = root) {
   }
   for (const [name, empty] of [
     ["catalog-fallback.json", "{}\n"],
+    ["item-sets.json", "{}\n"],
     ["seed.json", "[]\n"],
     ["vendor-locations.json", "{}\n"],
   ]) {
